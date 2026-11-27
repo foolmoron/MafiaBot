@@ -9,13 +9,22 @@
     "build": "turbo run build",
     "dev": "turbo run dev",
     "test": "turbo run test",
+    "test:watch": "vitest",
     "typecheck": "turbo run typecheck",
-    "check": "turbo run typecheck test build",
-    "check:affected": "turbo run typecheck test build --affected"
+    "lint": "oxlint --type-aware",
+    "lint:fix": "oxlint --type-aware --fix",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "secrets:sync": "node scripts/sync-secrets.mjs",
+    "check": "pnpm format:check && turbo run build && pnpm lint && turbo run typecheck test",
+    "check:affected": "pnpm format:check && turbo run build --affected && pnpm lint && turbo run typecheck test --affected"
   },
   "devDependencies": {
+    "oxlint": "latest",
+    "oxlint-tsgolint": "latest",
+    "prettier": "^3.10.1",
     "turbo": "^2.5.0",
     "typescript": "^7.0.2",
-    "vitest": "^3.1.0"
+    "vitest": "^4.1.12"
   }
 }

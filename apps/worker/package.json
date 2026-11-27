@@ -9,6 +9,7 @@
     "@mafiabot/platform-discord": "workspace:*"
   },
   "devDependencies": {
+    "@cloudflare/vitest-pool-workers": "^0.23.0",
     "@cloudflare/workers-types": "^4.20250529.0",
     "wrangler": "^4.17.0"
   },

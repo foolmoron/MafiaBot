@@ -29,6 +29,7 @@ Review rubric for **MafiaBot**. Subdirectories may define their own `CODING_STAN
 ## Review Output Format
 
 Group findings into:
+
 - **Blocking:** Bugs, type-safety holes, contract violations, security issues, or missing critical tests.
 - **Suggestions:** Concrete improvements to clarity, modularity, or maintainability.
 - **Nitpicks:** Optional minor style or naming notes.

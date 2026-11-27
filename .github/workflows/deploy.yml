@@ -39,11 +39,17 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
+      - name: Check formatting
+        run: pnpm format:check
+
       - name: Verify worker and dependencies
         run: pnpm turbo run typecheck test build --filter=@mafiabot/worker...
         env:
           TURBO_TOKEN: ${{ secrets.TURBO_TOKEN }}
           TURBO_TEAM: ${{ vars.TURBO_TEAM }}
+
+      - name: Lint
+        run: pnpm lint
 
       - name: Deploy to Cloudflare Workers
         uses: cloudflare/wrangler-action@v3

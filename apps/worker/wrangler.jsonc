@@ -4,18 +4,22 @@
   "main": "src/index.ts",
   "compatibility_date": "2025-05-01",
   "compatibility_flags": ["nodejs_compat"],
+  "observability": {
+    "enabled": true,
+    "head_sampling_rate": 1,
+  },
   "durable_objects": {
     "bindings": [
       {
         "name": "GAME_ROOM",
-        "class_name": "GameRoom"
-      }
-    ]
+        "class_name": "GameRoom",
+      },
+    ],
   },
   "migrations": [
     {
       "tag": "v1",
-      "new_sqlite_classes": ["GameRoom"]
-    }
-  ]
+      "new_sqlite_classes": ["GameRoom"],
+    },
+  ],
 }

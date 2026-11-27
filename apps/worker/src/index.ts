@@ -1,28 +1,38 @@
-import { createDiscordAdapter } from "@mafiabot/platform-discord";
+import { createDiscordAdapter } from '@mafiabot/platform-discord';
+import { withTelemetry, type TelemetryEnv } from './telemetry/index.js';
 
-export { GameRoom } from "./game-room.js";
+export { GameRoom } from './game-room.js';
 
-export interface Env {
-  GAME_ROOM: DurableObjectNamespace;
-  DISCORD_PUBLIC_KEY?: string;
+export interface Env extends TelemetryEnv {
+  readonly GAME_ROOM: DurableObjectNamespace;
+  readonly DISCORD_PUBLIC_KEY?: string;
 }
 
 export default {
-  async fetch(request: Request, env: Env): Promise<Response> {
-    const url = new URL(request.url);
+  async fetch(request: Request, env: Env, ctx?: ExecutionContext): Promise<Response> {
+    return withTelemetry(request, env, ctx, async () => {
+      const url = new URL(request.url);
 
-    if (url.pathname === "/health") {
-      return Response.json({ ok: true });
-    }
-
-    if (url.pathname === "/interactions/discord") {
-      if (!env.DISCORD_PUBLIC_KEY) {
-        return new Response("DISCORD_PUBLIC_KEY is not configured", { status: 500 });
+      if (url.pathname === '/health') {
+        return Response.json({ ok: true });
       }
-      const adapter = createDiscordAdapter({ publicKey: env.DISCORD_PUBLIC_KEY });
-      return adapter.handleRequest(request);
-    }
 
-    return new Response("Not Found", { status: 404 });
+      if (url.pathname === '/interactions/discord') {
+        if (!env.DISCORD_PUBLIC_KEY) {
+          return new Response('DISCORD_PUBLIC_KEY is not configured', { status: 500 });
+        }
+        const adapter = createDiscordAdapter({ publicKey: env.DISCORD_PUBLIC_KEY });
+        return adapter.handleRequest(request);
+      }
+
+      const roomMatch = /^\/rooms\/([^/]+)\/state$/.exec(url.pathname);
+      if (roomMatch?.[1]) {
+        const id = env.GAME_ROOM.idFromName(roomMatch[1]);
+        const stub = env.GAME_ROOM.get(id);
+        return stub.fetch(new Request('https://game-room/state'));
+      }
+
+      return new Response('Not Found', { status: 404 });
+    });
   },
 } satisfies ExportedHandler<Env>;

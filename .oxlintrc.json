@@ -1,0 +1,109 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "plugins": ["typescript", "import"],
+  "ignorePatterns": [
+    "**/dist/**",
+    "**/node_modules/**",
+    "**/.turbo/**",
+    "**/.wrangler/**",
+    "**/coverage/**"
+  ],
+  "categories": {
+    "correctness": "error",
+    "suspicious": "warn"
+  },
+  "rules": {
+    "typescript/no-explicit-any": "error",
+    "typescript/no-floating-promises": "error",
+    "typescript/consistent-type-imports": "error",
+    "typescript/consistent-type-definitions": "error",
+    "typescript/explicit-module-boundary-types": "error",
+    "typescript/no-unsafe-argument": "error",
+    "typescript/no-unsafe-assignment": "error",
+    "typescript/no-unsafe-call": "error",
+    "typescript/no-unsafe-member-access": "error",
+    "typescript/no-unsafe-return": "error",
+    "typescript/no-unsafe-type-assertion": "error",
+    "typescript/no-deprecated": "error",
+    "typescript/require-await": "error",
+    "typescript/no-unnecessary-condition": "error",
+    "typescript/switch-exhaustiveness-check": "error",
+    "no-empty": "error",
+    "no-unused-vars": ["error", { "argsIgnorePattern": "^_", "varsIgnorePattern": "^_" }]
+  },
+  "overrides": [
+    {
+      "files": ["**/*.mjs"],
+      "rules": {
+        "typescript/explicit-module-boundary-types": "off",
+        "typescript/no-unsafe-argument": "off",
+        "typescript/no-unsafe-assignment": "off",
+        "typescript/no-unsafe-call": "off",
+        "typescript/no-unsafe-member-access": "off",
+        "typescript/no-unsafe-return": "off"
+      }
+    },
+    {
+      "files": ["packages/engine/**/*.ts"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": [
+                  "@mafiabot/platform-core",
+                  "@mafiabot/platform-discord",
+                  "@mafiabot/worker",
+                  "@cloudflare/*",
+                  "cloudflare:*",
+                  "discord*"
+                ],
+                "message": "@mafiabot/engine must remain pure TypeScript with zero platform or Cloudflare dependencies."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["packages/platform-core/**/*.ts"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": [
+                  "@mafiabot/engine",
+                  "@mafiabot/platform-discord",
+                  "@mafiabot/worker",
+                  "@cloudflare/*",
+                  "cloudflare:*",
+                  "discord*"
+                ],
+                "message": "@mafiabot/platform-core must remain platform-agnostic with zero platform SDK or Cloudflare dependencies."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["packages/platform-discord/**/*.ts"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": ["@mafiabot/engine", "@mafiabot/worker", "@cloudflare/*", "cloudflare:*"],
+                "message": "@mafiabot/platform-discord must not depend on @mafiabot/engine, @mafiabot/worker, or Cloudflare-specific APIs."
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

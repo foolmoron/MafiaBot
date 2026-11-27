@@ -1,8 +1,8 @@
 export interface GameInfo {
   readonly id: string;
-  readonly phase: "lobby";
+  readonly phase: 'lobby';
 }
 
 export function createLobby(id: string): GameInfo {
-  return { id, phase: "lobby" };
+  return { id, phase: 'lobby' };
 }
