@@ -1,4 +1,5 @@
 import { exports } from 'cloudflare:workers';
+import { hasProp, isObj } from '@mafiabot/utils';
 import { describe, expect, it } from 'vitest';
 
 describe('worker integration (workerd + SQLite Durable Objects)', () => {
@@ -23,9 +24,13 @@ describe('worker integration (workerd + SQLite Durable Objects)', () => {
   it('routes /rooms/:id/state to the GameRoom SQLite Durable Object', async () => {
     const res = await exports.default.fetch('https://example.com/rooms/test-room/state');
     expect(res.status).toBe(200);
-    const body = await res.json<{ id: string; phase: string }>();
-    expect(body.phase).toBe('lobby');
-    expect(typeof body.id).toBe('string');
-    expect(body.id.length).toBeGreaterThan(0);
+    const body: unknown = await res.json();
+    expect(isObj(body)).toBe(true);
+    if (isObj(body) && hasProp(body, 'phase', 'string') && hasProp(body, 'id', 'string')) {
+      expect(body.phase).toBe('lobby');
+      expect(body.id.length).toBeGreaterThan(0);
+    } else {
+      throw new Error('Expected room state object with string id and phase');
+    }
   });
 });

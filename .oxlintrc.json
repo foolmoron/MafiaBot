@@ -44,6 +44,22 @@
       }
     },
     {
+      "files": ["packages/utils/**/*.ts"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": ["@mafiabot/*", "@cloudflare/*", "cloudflare:*", "discord*"],
+                "message": "@mafiabot/utils must remain zero-dependency pure TypeScript."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
       "files": ["packages/engine/**/*.ts"],
       "rules": {
         "no-restricted-imports": [

@@ -6,7 +6,8 @@
   "dependencies": {
     "@mafiabot/engine": "workspace:*",
     "@mafiabot/platform-core": "workspace:*",
-    "@mafiabot/platform-discord": "workspace:*"
+    "@mafiabot/platform-discord": "workspace:*",
+    "@mafiabot/utils": "workspace:*"
   },
   "devDependencies": {
     "@cloudflare/vitest-pool-workers": "^0.23.0",

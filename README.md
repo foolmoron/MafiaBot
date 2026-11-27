@@ -6,6 +6,7 @@ Platform-agnostic Mafia game bot built in TypeScript on Cloudflare Workers + SQL
 
 `pnpm` + Turborepo monorepo:
 
+- `packages/utils` (`@mafiabot/utils`) — Zero-dependency generic TypeScript utilities (`Brand`, `Prettify`, `isObj`, `hasProp`).
 - `packages/engine` (`@mafiabot/engine`) — Pure TypeScript game engine and deterministic scenario test harness. Zero Cloudflare or chat-platform dependencies.
 - `packages/platform-core` (`@mafiabot/platform-core`) — Platform-agnostic chat adapter and vendor-agnostic telemetry (`Logger`, `ErrorReporter`, `MetricsRecorder`) interfaces.
 - `packages/platform-discord` (`@mafiabot/platform-discord`) — Discord adapter implementing `@mafiabot/platform-core`.

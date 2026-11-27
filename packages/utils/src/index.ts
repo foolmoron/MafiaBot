@@ -1,0 +1,57 @@
+declare const __brand: unique symbol;
+
+export type Brand<T, TBrand extends string> = T & { readonly [__brand]: TBrand };
+
+export type Prettify<T> = {
+  [K in keyof T]: T[K];
+} & {};
+
+interface TypeMap {
+  '': unknown;
+  undefined: undefined;
+  null: null;
+  boolean: boolean;
+  number: number;
+  bigint: bigint;
+  string: string;
+  symbol: symbol;
+  function: (...args: unknown[]) => unknown;
+  object: object | null;
+  objectNonNull: object;
+  array: unknown[];
+}
+
+export function isObj(obj: unknown): obj is object {
+  return typeof obj === 'object' && obj !== null;
+}
+
+export function hasProp<
+  TObj extends object,
+  TKey extends PropertyKey,
+  TType extends keyof TypeMap = '',
+>(
+  obj: TObj,
+  key: TKey,
+  typeConstraint: TType | '' = '',
+): obj is Prettify<TObj & Record<TKey, TypeMap[TType]>> {
+  if (!(key in obj)) {
+    return false;
+  }
+  if (typeConstraint === '') {
+    return true;
+  }
+  const value: unknown = Reflect.get(obj, key);
+  if (typeConstraint === 'undefined') {
+    return value === undefined;
+  }
+  if (typeConstraint === 'null') {
+    return value === null;
+  }
+  if (typeConstraint === 'objectNonNull') {
+    return typeof value === 'object' && value !== null;
+  }
+  if (typeConstraint === 'array') {
+    return Array.isArray(value);
+  }
+  return typeof value === typeConstraint;
+}

@@ -38,6 +38,9 @@ importers:
       '@mafiabot/platform-discord':
         specifier: workspace:*
         version: link:../../packages/platform-discord
+      '@mafiabot/utils':
+        specifier: workspace:*
+        version: link:../../packages/utils
     devDependencies:
       '@cloudflare/vitest-pool-workers':
         specifier: ^0.23.0
@@ -58,6 +61,8 @@ importers:
       '@mafiabot/platform-core':
         specifier: workspace:*
         version: link:../platform-core
+
+  packages/utils: {}
 
 packages:
 

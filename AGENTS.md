@@ -12,6 +12,7 @@
 
 `pnpm` + Turborepo monorepo with a single deployed Cloudflare Worker:
 
+- `packages/utils` (`@mafiabot/utils`) — Zero-dependency generic TypeScript utilities (`Brand`, `Prettify`, `isObj`, `hasProp`).
 - `packages/engine` (`@mafiabot/engine`) — Pure TypeScript game engine. Zero Cloudflare or chat-platform dependencies.
 - `packages/platform-core` (`@mafiabot/platform-core`) — Platform-agnostic chat adapter interfaces. Zero platform SDKs or Cloudflare dependencies.
 - `packages/platform-discord` (`@mafiabot/platform-discord`) — Discord adapter implementing `@mafiabot/platform-core`.
