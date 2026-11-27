@@ -22,6 +22,10 @@
 
 ## Workflow
 
+0. **Session Start (Retro Check)**
+   - Read `LAST_RETRO.txt` (ISO-8601 UTC timestamp). If it is older than 1 day (24 hours), ask the user up front whether to run a retro using the `retro` and `improve-codebase-architecture` skills first.
+   - If the user agrees, run the retro skills, update `LAST_RETRO.txt` with the current ISO-8601 UTC timestamp when finished, and then continue with the user's original prompt.
+
 1. **Implement**
    - Read relevant files and applicable `AGENTS.md` / `CODING_STANDARDS.md` (root and target package) before editing.
    - Keep changes scoped to the task and respect package dependency boundaries.

@@ -13,7 +13,7 @@ Audit repository structure to reduce fragmentation, consolidate shallow modules,
 ## Steps
 
 1. **Survey the codebase**
-   - Inspect the directory layout, entry points, and module boundaries.
+   - Check `LAST_RETRO.txt` and recent git history / project sessions since that timestamp to prioritize areas with active churn, alongside the broader directory layout, entry points, and module boundaries.
    - Identify:
      - **Shallow modules:** Wrappers or files whose interface is nearly as complex as their implementation.
      - **Tight coupling:** Domain logic mixed with I/O, framework, or storage details.
