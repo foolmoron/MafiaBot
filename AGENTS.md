@@ -6,7 +6,7 @@
 
 - Before editing files, read the root `AGENTS.md` and any `AGENTS.md` in ancestor directories of the target files.
 - Subdirectory files extend or override parent rules for that subtree.
-- Keep `AGENTS.md` minimal. Put code review criteria in `CODING_STANDARDS.md`, and auto-enforce any syntax, style, or mechanical check with an ESLint rule (or compiler/test check) rather than prose.
+- Keep `AGENTS.md` minimal. Put code review criteria in `CODING_STANDARDS.md`, and auto-enforce any syntax, style, or mechanical check with an `oxlint` rule (`.oxlintrc.json`) or compiler/test check rather than prose.
 
 ## Monorepo Layout & Boundaries
 
@@ -20,8 +20,11 @@
 
 ## Verification Commands
 
-- Affected packages only: `pnpm check:affected` (`turbo run typecheck test build --affected`)
-- Full workspace or filtered: `pnpm check` (supports `--filter=<pkg-name>`, e.g. `pnpm check --filter=@mafiabot/engine`)
+- Full check (format, build, lint, typecheck, test): `pnpm check`
+- Affected packages only: `pnpm check:affected`
+- Single package (build, typecheck, test): `pnpm turbo run build typecheck test --filter=<pkg-name>` (note: `pnpm check` chains root scripts and does not forward `--filter`)
+- Auto-fix formatting & lint: `pnpm lint:fix && pnpm format`
+- **Shell / Sandbox notes:** Non-interactive shells may not have NVM in `PATH`; if `node`/`pnpm` is missing, prepend `$HOME/.nvm/versions/node/<version>/bin` rather than skipping checks. `apps/worker` tests run `workerd`/Miniflare (requires loopback sockets outside sandbox); pure TS packages run sandboxed.
 
 ## Workflow
 

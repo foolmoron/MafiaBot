@@ -36,6 +36,6 @@ pnpm dev
 
 ## Deployment (CI/CD)
 
-- Pull requests run `.github/workflows/ci.yml` (format, lint, affected typecheck/test/build).
-- Pushes to `main` run `.github/workflows/deploy.yml` to deploy `apps/worker` to Cloudflare Workers.
+- Pull requests and pushes to `main` run `.github/workflows/ci.yml` (format, cached build, lint, and affected typecheck/test).
+- Deployments are triggered manually via `.github/workflows/deploy.yml` (`workflow_dispatch`, with an optional commit SHA, branch, or tag `ref` input).
 - Sync secrets to Cloudflare with `pnpm secrets:sync`.

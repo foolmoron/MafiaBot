@@ -42,11 +42,17 @@ jobs:
       - name: Check formatting
         run: pnpm format:check
 
-      - name: Run affected checks
-        run: pnpm turbo run typecheck test build --affected
+      - name: Build workspace packages
+        run: pnpm turbo run build
         env:
           TURBO_TOKEN: ${{ secrets.TURBO_TOKEN }}
           TURBO_TEAM: ${{ vars.TURBO_TEAM }}
 
       - name: Lint
         run: pnpm lint
+
+      - name: Run affected typecheck & tests
+        run: pnpm turbo run typecheck test --affected
+        env:
+          TURBO_TOKEN: ${{ secrets.TURBO_TOKEN }}
+          TURBO_TEAM: ${{ vars.TURBO_TEAM }}

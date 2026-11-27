@@ -4,7 +4,7 @@ Review rubric for **MafiaBot**. Subdirectories may define their own `CODING_STAN
 
 ## TypeScript
 
-- No `any`; use `unknown` and narrow it. Avoid type assertions (`as`) except at validated boundaries.
+- No `any`; use `unknown` and narrow it. Prefer `isObj` and `hasProp` from `@mafiabot/utils` over `as` assertions or verbose `typeof` chains. Avoid type assertions (`as`) except at validated boundaries.
 - Use discriminated unions for mutually exclusive states and events rather than optional boolean bags.
 - Explicitly type exported functions and module boundaries.
 
@@ -12,7 +12,7 @@ Review rubric for **MafiaBot**. Subdirectories may define their own `CODING_STAN
 
 - Prefer deep modules over shallow pass-through wrappers.
 - Keep domain logic pure and decoupled from I/O (bot SDK, database, HTTP, env).
-- Infrastructure must be reproducible via infra-as-code and portable scripts. Tests must run locally without cloud-only state.
+- Infrastructure must be reproducible via infra-as-code and cross-platform Node `.mjs` scripts (not `.sh`). Tests must run locally without cloud-only state.
 
 ## Reliability & Security
 
@@ -24,7 +24,7 @@ Review rubric for **MafiaBot**. Subdirectories may define their own `CODING_STAN
 
 - Test observable behavior and edge cases, not private internals.
 - No dead code, stray debug logs, or unrelated formatting changes.
-- Any syntax, style, or mechanical check must be auto-enforced with an ESLint rule (or compiler flag) rather than repeated manual review; flag missing rules when encountered.
+- Any syntax, style, or mechanical check must be auto-enforced with an `oxlint` rule (`.oxlintrc.json`) or compiler flag rather than repeated manual review; flag missing rules when encountered.
 
 ## Review Output Format
 
