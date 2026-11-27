@@ -24,7 +24,7 @@ Review rubric for **MafiaBot**. Subdirectories may define their own `CODING_STAN
 
 - Test observable behavior and edge cases, not private internals.
 - No dead code, stray debug logs, or unrelated formatting changes.
-- Flag repeated mechanical issues as candidates for lint/compiler/test automation.
+- Any syntax, style, or mechanical check must be auto-enforced with an ESLint rule (or compiler flag) rather than repeated manual review; flag missing rules when encountered.
 
 ## Review Output Format
 

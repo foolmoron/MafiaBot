@@ -1,0 +1,21 @@
+{
+  "name": "mafiabot",
+  "private": true,
+  "packageManager": "pnpm@10.28.0",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build": "turbo run build",
+    "dev": "turbo run dev",
+    "test": "turbo run test",
+    "typecheck": "turbo run typecheck",
+    "check": "turbo run typecheck test build",
+    "check:affected": "turbo run typecheck test build --affected"
+  },
+  "devDependencies": {
+    "turbo": "^2.5.0",
+    "typescript": "^7.0.2",
+    "vitest": "^3.1.0"
+  }
+}

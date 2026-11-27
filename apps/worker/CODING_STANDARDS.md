@@ -1,0 +1,7 @@
+# CODING_STANDARDS.md (`apps/worker`)
+
+Extends root `CODING_STANDARDS.md` for the Cloudflare Worker host.
+
+- **Thin host only:** Keep game rules in `@mafiabot/engine` and platform protocol details in `@mafiabot/platform-*`. The Worker only routes requests, manages Durable Object storage/alarms, and wires adapters to the engine.
+- **IaC in `wrangler.jsonc`:** All bindings, Durable Object classes, and migrations must be declared in `apps/worker/wrangler.jsonc`.
+- **Secrets via env:** Never hardcode tokens or keys; document required local env vars in `.dev.vars.example`.
