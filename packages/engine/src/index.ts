@@ -1,8 +1,8 @@
-export interface GameInfo {
+export interface GameState {
   readonly id: string;
   readonly phase: 'lobby';
 }
 
-export function createLobby(id: string): GameInfo {
+export function createGameRoom(id: string): GameState {
   return { id, phase: 'lobby' };
 }

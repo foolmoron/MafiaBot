@@ -11,6 +11,7 @@ Review rubric for **MafiaBot**. Subdirectories may define their own `CODING_STAN
 ## Architecture
 
 - Prefer deep modules over shallow pass-through wrappers.
+- Do not extract single-use helper functions; inline logic at the call site unless extraction meaningfully reduces complexity or is reused.
 - Keep domain logic pure and decoupled from I/O (bot SDK, database, HTTP, env).
 - Infrastructure must be reproducible via infra-as-code and cross-platform Node `.mjs` scripts (not `.sh`). Tests must run locally without cloud-only state.
 

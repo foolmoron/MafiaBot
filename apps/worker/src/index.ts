@@ -1,6 +1,11 @@
+import { Hono } from 'hono';
 import { createDiscordAdapter } from '@mafiabot/platform-discord';
 import type { GameRoom } from './game-room.js';
-import { withTelemetry, type TelemetryEnv } from './telemetry/index.js';
+import {
+  telemetryMiddleware,
+  type TelemetryEnv,
+  type TelemetryVariables,
+} from './telemetry/index.js';
 
 export { GameRoom } from './game-room.js';
 
@@ -9,32 +14,25 @@ export interface Env extends TelemetryEnv {
   readonly DISCORD_PUBLIC_KEY?: string;
 }
 
-export default {
-  async fetch(request: Request, env: Env, ctx?: ExecutionContext): Promise<Response> {
-    return withTelemetry(request, env, ctx, async () => {
-      const url = new URL(request.url);
+const app = new Hono<{ Bindings: Env; Variables: TelemetryVariables }>();
 
-      if (url.pathname === '/health') {
-        return Response.json({ ok: true });
-      }
+app.use('*', telemetryMiddleware());
 
-      if (url.pathname === '/interactions/discord') {
-        if (!env.DISCORD_PUBLIC_KEY) {
-          return new Response('DISCORD_PUBLIC_KEY is not configured', { status: 500 });
-        }
-        const adapter = createDiscordAdapter({ publicKey: env.DISCORD_PUBLIC_KEY });
-        return adapter.handleRequest(request);
-      }
+app.get('/health', (c) => c.json({ ok: true }));
 
-      const roomMatch = /^\/rooms\/([^/]+)\/state$/.exec(url.pathname);
-      if (roomMatch?.[1]) {
-        const id = env.GAME_ROOM.idFromName(roomMatch[1]);
-        const stub = env.GAME_ROOM.get(id);
-        const state = await stub.getState();
-        return Response.json(state);
-      }
+app.post('/interactions/discord', async (c) => {
+  if (!c.env.DISCORD_PUBLIC_KEY) {
+    return c.text('DISCORD_PUBLIC_KEY is not configured', 500);
+  }
+  const adapter = createDiscordAdapter({ publicKey: c.env.DISCORD_PUBLIC_KEY });
+  return adapter.handleRequest(c.req.raw);
+});
 
-      return new Response('Not Found', { status: 404 });
-    });
-  },
-} satisfies ExportedHandler<Env>;
+app.get('/rooms/:roomId/state', async (c) => {
+  const id = c.env.GAME_ROOM.idFromName(c.req.param('roomId'));
+  const stub = c.env.GAME_ROOM.get(id);
+  const state = await stub.getState();
+  return c.json(state);
+});
+
+export default app;

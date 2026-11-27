@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createLobby, type GameInfo } from '../index.js';
+import { createGameRoom, type GameState } from '../index.js';
 import { runScenario } from './scenario.js';
 
 interface LobbyAction {
@@ -8,9 +8,9 @@ interface LobbyAction {
 
 describe('engine regression scenario harness', () => {
   it('replays deterministic steps against engine state', () => {
-    const finalState = runScenario<GameInfo, LobbyAction>({
+    const finalState = runScenario<GameState, LobbyAction>({
       name: 'lobby creation baseline',
-      initialState: () => createLobby('game-1'),
+      initialState: () => createGameRoom('game-1'),
       reduce: (state, _action) => state,
       steps: [
         {

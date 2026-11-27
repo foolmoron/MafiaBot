@@ -5,10 +5,16 @@ import {
   createStructuredMetricsRecorder,
   type Telemetry,
 } from '@mafiabot/telemetry';
+import type { Context, MiddlewareHandler } from 'hono';
+import { HTTPException } from 'hono/http-exception';
 
 export interface TelemetryEnv {
   readonly SENTRY_DSN?: string;
   readonly ENVIRONMENT?: string;
+}
+
+export interface TelemetryVariables {
+  telemetry: Telemetry;
 }
 
 export function createWorkerTelemetry(env: TelemetryEnv, requestId?: string): Telemetry {
@@ -29,53 +35,70 @@ export function createWorkerTelemetry(env: TelemetryEnv, requestId?: string): Te
   return { logger, errors, metrics };
 }
 
-export async function withTelemetry(
-  request: Request,
-  env: TelemetryEnv,
-  ctx: Pick<ExecutionContext, 'waitUntil'> | undefined,
-  handler: (telemetry: Telemetry) => Promise<Response>,
-  telemetryOverride?: Telemetry,
-): Promise<Response> {
-  const requestId = request.headers.get('cf-ray') ?? crypto.randomUUID();
-  const telemetry = telemetryOverride ?? createWorkerTelemetry(env, requestId);
-  const url = new URL(request.url);
-  const startMs = performance.now();
-
+function getExecutionCtx(c: Context): Pick<ExecutionContext, 'waitUntil'> | undefined {
   try {
-    const response = await handler(telemetry);
+    return c.executionCtx;
+  } catch {
+    return undefined;
+  }
+}
+
+export function telemetryMiddleware<
+  E extends { Bindings: TelemetryEnv; Variables: TelemetryVariables },
+>(telemetryOverride?: Telemetry): MiddlewareHandler<E> {
+  return async (c, next) => {
+    const requestId = c.req.header('cf-ray') ?? crypto.randomUUID();
+    const telemetry = telemetryOverride ?? createWorkerTelemetry(c.env, requestId);
+    c.set('telemetry', telemetry);
+
+    const path = c.req.path;
+    const method = c.req.method;
+    const startMs = performance.now();
+
+    await next();
+
     const durationMs = Math.round((performance.now() - startMs) * 100) / 100;
+    const ctx = getExecutionCtx(c);
+    const status = c.res.status;
 
-    telemetry.metrics.increment('http.request.count', 1, {
-      method: request.method,
-      path: url.pathname,
-      status: response.status,
-    });
-    telemetry.metrics.timing('http.request.duration_ms', durationMs, {
-      method: request.method,
-      path: url.pathname,
-      status: response.status,
-    });
-
-    if (response.status >= 500) {
-      telemetry.metrics.increment('http.request.error', 1, {
-        method: request.method,
-        path: url.pathname,
-        status: response.status,
+    if (c.error && (!(c.error instanceof HTTPException) || status >= 500)) {
+      telemetry.metrics.increment('http.request.count', 1, { method, path, status });
+      telemetry.metrics.increment('http.request.error', 1, { method, path, status });
+      telemetry.metrics.timing('http.request.duration_ms', durationMs, {
+        method,
+        path,
+        status,
       });
-      telemetry.logger.error('http.request.server_error', {
-        method: request.method,
-        path: url.pathname,
-        status: response.status,
+      telemetry.logger.error('http.request.unhandled_exception', {
+        method,
+        path,
+        status,
         durationMs,
+        error: c.error instanceof Error ? c.error.message : String(c.error),
       });
+
+      const reportPromise = telemetry.errors.captureException(c.error, {
+        tags: { method, path, status: String(status) },
+        extra: { requestId, durationMs },
+      });
+      if (ctx) {
+        ctx.waitUntil(reportPromise);
+      } else {
+        await reportPromise;
+      }
+      return;
+    }
+
+    telemetry.metrics.increment('http.request.count', 1, { method, path, status });
+    telemetry.metrics.timing('http.request.duration_ms', durationMs, { method, path, status });
+
+    if (status >= 500) {
+      telemetry.metrics.increment('http.request.error', 1, { method, path, status });
+      telemetry.logger.error('http.request.server_error', { method, path, status, durationMs });
 
       const reportPromise = telemetry.errors.captureMessage('http.request.server_error', {
         level: 'error',
-        tags: {
-          method: request.method,
-          path: url.pathname,
-          status: String(response.status),
-        },
+        tags: { method, path, status: String(status) },
         extra: { requestId, durationMs },
       });
       if (ctx) {
@@ -84,49 +107,7 @@ export async function withTelemetry(
         await reportPromise;
       }
     } else {
-      telemetry.logger.info('http.request', {
-        method: request.method,
-        path: url.pathname,
-        status: response.status,
-        durationMs,
-      });
+      telemetry.logger.info('http.request', { method, path, status, durationMs });
     }
-
-    return response;
-  } catch (error) {
-    const durationMs = Math.round((performance.now() - startMs) * 100) / 100;
-    telemetry.metrics.increment('http.request.count', 1, {
-      method: request.method,
-      path: url.pathname,
-      status: 500,
-    });
-    telemetry.metrics.increment('http.request.error', 1, {
-      method: request.method,
-      path: url.pathname,
-      status: 500,
-    });
-    telemetry.metrics.timing('http.request.duration_ms', durationMs, {
-      method: request.method,
-      path: url.pathname,
-      status: 500,
-    });
-    telemetry.logger.error('http.request.unhandled_exception', {
-      method: request.method,
-      path: url.pathname,
-      durationMs,
-      error: error instanceof Error ? error.message : String(error),
-    });
-
-    const reportPromise = telemetry.errors.captureException(error, {
-      tags: { method: request.method, path: url.pathname },
-      extra: { requestId, durationMs },
-    });
-    if (ctx) {
-      ctx.waitUntil(reportPromise);
-    } else {
-      await reportPromise;
-    }
-
-    return new Response('Internal Server Error', { status: 500 });
-  }
+  };
 }

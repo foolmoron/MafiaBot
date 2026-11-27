@@ -42,24 +42,36 @@ describe('worker integration (workerd + SQLite Durable Objects)', () => {
     expect(persisted).toEqual(firstBody);
 
     const rows = await runInDurableObject(stub, (_instance, state) =>
-      state.storage.sql.exec('SELECT room_id, phase FROM room_state WHERE id = 1').toArray(),
+      state.storage.sql.exec('SELECT state FROM room_state WHERE id = 1').toArray(),
     );
-    expect(rows).toEqual([{ room_id: firstBody.id, phase: 'lobby' }]);
+    expect(rows).toEqual([{ state: JSON.stringify(firstBody) }]);
   });
 
-  it('rejects corrupted persisted room_state rows instead of overwriting them', async () => {
+  it('rejects corrupted persisted room_state payloads instead of overwriting them', async () => {
     const stub = env.GAME_ROOM.get(env.GAME_ROOM.idFromName('corrupt-room'));
     await runInDurableObject(stub, (instance, state) => {
+      const invalidPayload = JSON.stringify({ id: 'bad-id', phase: 'invalid-phase' });
       state.storage.sql.exec(
-        "INSERT OR REPLACE INTO room_state (id, room_id, phase) VALUES (1, 'bad-id', 'invalid-phase')",
+        'INSERT OR REPLACE INTO room_state (id, state) VALUES (1, ?)',
+        invalidPayload,
       );
       expect(() => instance.getState()).toThrow(
-        'Invalid persisted room_state row in GameRoom storage',
+        'Invalid persisted room_state payload in GameRoom storage',
       );
-      const rows = state.storage.sql
-        .exec('SELECT room_id, phase FROM room_state WHERE id = 1')
-        .toArray();
-      expect(rows).toEqual([{ room_id: 'bad-id', phase: 'invalid-phase' }]);
+      const rows = state.storage.sql.exec('SELECT state FROM room_state WHERE id = 1').toArray();
+      expect(rows).toEqual([{ state: invalidPayload }]);
+    });
+  });
+
+  it('rejects malformed persisted room_state JSON instead of overwriting it', async () => {
+    const stub = env.GAME_ROOM.get(env.GAME_ROOM.idFromName('corrupt-json-room'));
+    await runInDurableObject(stub, (instance, state) => {
+      state.storage.sql.exec('INSERT OR REPLACE INTO room_state (id, state) VALUES (1, ?)', '{bad');
+      expect(() => instance.getState()).toThrow(
+        'Invalid persisted room_state JSON in GameRoom storage',
+      );
+      const rows = state.storage.sql.exec('SELECT state FROM room_state WHERE id = 1').toArray();
+      expect(rows).toEqual([{ state: '{bad' }]);
     });
   });
 });

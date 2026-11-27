@@ -1,6 +1,15 @@
 import { DurableObject } from 'cloudflare:workers';
-import { createLobby, type GameInfo } from '@mafiabot/engine';
-import { hasProp, isObj } from '@mafiabot/utils';
+import { createGameRoom, type GameState } from '@mafiabot/engine';
+import { z } from 'zod';
+
+const gameStateSchema = z.object({
+  id: z.string(),
+  phase: z.literal('lobby'),
+}) satisfies z.ZodType<GameState>;
+
+const stateRowSchema = z.object({
+  state: z.string(),
+});
 
 export class GameRoom extends DurableObject {
   constructor(ctx: DurableObjectState, env: Cloudflare.Env) {
@@ -8,37 +17,47 @@ export class GameRoom extends DurableObject {
     this.ctx.storage.sql.exec(`
       CREATE TABLE IF NOT EXISTS room_state (
         id INTEGER PRIMARY KEY CHECK (id = 1),
-        room_id TEXT NOT NULL,
-        phase TEXT NOT NULL
+        state TEXT NOT NULL
       )
     `);
   }
 
-  getState(): GameInfo {
-    const rows = this.ctx.storage.sql
-      .exec('SELECT room_id, phase FROM room_state WHERE id = 1')
-      .toArray();
+  getState(): GameState {
+    const rows = this.ctx.storage.sql.exec('SELECT state FROM room_state WHERE id = 1').toArray();
     const row: unknown = rows[0];
 
     if (row === undefined) {
-      const lobby = createLobby(this.ctx.id.toString());
+      const gameRoom = createGameRoom(this.ctx.id.toString());
       this.ctx.storage.sql.exec(
-        'INSERT INTO room_state (id, room_id, phase) VALUES (1, ?, ?)',
-        lobby.id,
-        lobby.phase,
+        'INSERT INTO room_state (id, state) VALUES (1, ?)',
+        JSON.stringify(gameRoom),
       );
-      return lobby;
+      return gameRoom;
     }
 
-    if (
-      isObj(row) &&
-      hasProp(row, 'room_id', 'string') &&
-      hasProp(row, 'phase', 'string') &&
-      row.phase === 'lobby'
-    ) {
-      return { id: row.room_id, phase: 'lobby' };
+    const rowResult = stateRowSchema.safeParse(row);
+    if (!rowResult.success) {
+      throw new Error('Invalid persisted room_state row in GameRoom storage', {
+        cause: rowResult.error,
+      });
     }
 
-    throw new Error('Invalid persisted room_state row in GameRoom storage');
+    let json: unknown;
+    try {
+      json = JSON.parse(rowResult.data.state);
+    } catch (error) {
+      throw new Error('Invalid persisted room_state JSON in GameRoom storage', {
+        cause: error,
+      });
+    }
+
+    const stateResult = gameStateSchema.safeParse(json);
+    if (!stateResult.success) {
+      throw new Error('Invalid persisted room_state payload in GameRoom storage', {
+        cause: stateResult.error,
+      });
+    }
+
+    return stateResult.data;
   }
 }
