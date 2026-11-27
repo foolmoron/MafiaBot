@@ -22,7 +22,7 @@ Review rubric for **MafiaBot**. Subdirectories may define their own `CODING_STAN
 
 ## Testing & Diffs
 
-- Test observable behavior and edge cases, not private internals.
+- Test observable behavior and edge cases, not private internals. Name any folder containing test helpers/harnesses `test` (not `testing`) and exclude `src/test/**` from build output.
 - No dead code, stray debug logs, or unrelated formatting changes.
 - Any syntax, style, or mechanical check must be auto-enforced with an `oxlint` rule (`.oxlintrc.json`) or compiler flag rather than repeated manual review; flag missing rules when encountered.
 

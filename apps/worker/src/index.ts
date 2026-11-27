@@ -1,10 +1,11 @@
 import { createDiscordAdapter } from '@mafiabot/platform-discord';
+import type { GameRoom } from './game-room.js';
 import { withTelemetry, type TelemetryEnv } from './telemetry/index.js';
 
 export { GameRoom } from './game-room.js';
 
 export interface Env extends TelemetryEnv {
-  readonly GAME_ROOM: DurableObjectNamespace;
+  readonly GAME_ROOM: DurableObjectNamespace<GameRoom>;
   readonly DISCORD_PUBLIC_KEY?: string;
 }
 
@@ -29,7 +30,8 @@ export default {
       if (roomMatch?.[1]) {
         const id = env.GAME_ROOM.idFromName(roomMatch[1]);
         const stub = env.GAME_ROOM.get(id);
-        return stub.fetch(new Request('https://game-room/state'));
+        const state = await stub.getState();
+        return Response.json(state);
       }
 
       return new Response('Not Found', { status: 404 });

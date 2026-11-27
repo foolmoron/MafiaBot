@@ -7,15 +7,17 @@
     "@mafiabot/engine": "workspace:*",
     "@mafiabot/platform-core": "workspace:*",
     "@mafiabot/platform-discord": "workspace:*",
+    "@mafiabot/telemetry": "workspace:*",
     "@mafiabot/utils": "workspace:*"
   },
   "devDependencies": {
-    "@cloudflare/vitest-pool-workers": "^0.23.0",
-    "@cloudflare/workers-types": "^4.20250529.0",
+    "@cloudflare/vitest-plugin": "^1.10.0",
+    "@cloudflare/workers-types": "^5.20261127.1",
+    "cross-env": "^10.1.0",
     "wrangler": "^4.17.0"
   },
   "scripts": {
-    "build": "XDG_CONFIG_HOME=.wrangler/config WRANGLER_LOG_PATH=.wrangler/logs wrangler deploy --dry-run --outdir dist",
+    "build": "cross-env XDG_CONFIG_HOME=.wrangler/config WRANGLER_LOG_PATH=.wrangler/logs wrangler deploy --dry-run --outdir dist",
     "dev": "wrangler dev",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "vitest run",

@@ -51,8 +51,32 @@
           {
             "patterns": [
               {
-                "group": ["@mafiabot/*", "@cloudflare/*", "cloudflare:*", "discord*"],
+                "group": ["@mafiabot/*", "@cloudflare/*", "cloudflare:*", "discord*", "node:*"],
                 "message": "@mafiabot/utils must remain zero-dependency pure TypeScript."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["packages/telemetry/**/*.ts"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": [
+                  "@mafiabot/engine",
+                  "@mafiabot/platform-*",
+                  "@mafiabot/worker",
+                  "@cloudflare/*",
+                  "cloudflare:*",
+                  "discord*",
+                  "node:*"
+                ],
+                "message": "@mafiabot/telemetry must remain runtime- and platform-agnostic."
               }
             ]
           }
@@ -68,14 +92,15 @@
             "patterns": [
               {
                 "group": [
-                  "@mafiabot/platform-core",
-                  "@mafiabot/platform-discord",
+                  "@mafiabot/platform-*",
+                  "@mafiabot/telemetry",
                   "@mafiabot/worker",
                   "@cloudflare/*",
                   "cloudflare:*",
-                  "discord*"
+                  "discord*",
+                  "node:*"
                 ],
-                "message": "@mafiabot/engine must remain pure TypeScript with zero platform or Cloudflare dependencies."
+                "message": "@mafiabot/engine must remain pure TypeScript with zero platform, telemetry, Node, or Cloudflare dependencies."
               }
             ]
           }
@@ -93,12 +118,14 @@
                 "group": [
                   "@mafiabot/engine",
                   "@mafiabot/platform-discord",
+                  "@mafiabot/telemetry",
                   "@mafiabot/worker",
                   "@cloudflare/*",
                   "cloudflare:*",
-                  "discord*"
+                  "discord*",
+                  "node:*"
                 ],
-                "message": "@mafiabot/platform-core must remain platform-agnostic with zero platform SDK or Cloudflare dependencies."
+                "message": "@mafiabot/platform-core must remain platform-agnostic with zero platform SDK, telemetry, Node, or Cloudflare dependencies."
               }
             ]
           }
@@ -113,8 +140,15 @@
           {
             "patterns": [
               {
-                "group": ["@mafiabot/engine", "@mafiabot/worker", "@cloudflare/*", "cloudflare:*"],
-                "message": "@mafiabot/platform-discord must not depend on @mafiabot/engine, @mafiabot/worker, or Cloudflare-specific APIs."
+                "group": [
+                  "@mafiabot/engine",
+                  "@mafiabot/telemetry",
+                  "@mafiabot/worker",
+                  "@cloudflare/*",
+                  "cloudflare:*",
+                  "node:*"
+                ],
+                "message": "@mafiabot/platform-discord must only depend on @mafiabot/platform-core and standard Web APIs."
               }
             ]
           }

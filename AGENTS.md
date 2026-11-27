@@ -13,16 +13,17 @@
 `pnpm` + Turborepo monorepo with a single deployed Cloudflare Worker:
 
 - `packages/utils` (`@mafiabot/utils`) — Zero-dependency generic TypeScript utilities (`Brand`, `Prettify`, `isObj`, `hasProp`).
-- `packages/engine` (`@mafiabot/engine`) — Pure TypeScript game engine. Zero Cloudflare or chat-platform dependencies.
+- `packages/telemetry` (`@mafiabot/telemetry`) — Vendor-agnostic observability interfaces (`Logger`, `ErrorReporter`, `MetricsRecorder`) and portable adapters (e.g., Sentry). Zero Cloudflare or chat-platform dependencies.
+- `packages/engine` (`@mafiabot/engine`) — Pure TypeScript game engine. Zero Cloudflare, telemetry, or chat-platform dependencies.
 - `packages/platform-core` (`@mafiabot/platform-core`) — Platform-agnostic chat adapter interfaces. Zero platform SDKs or Cloudflare dependencies.
 - `packages/platform-discord` (`@mafiabot/platform-discord`) — Discord adapter implementing `@mafiabot/platform-core`.
-- `apps/worker` (`@mafiabot/worker`) — Single Cloudflare Worker + SQLite-backed Durable Objects (`wrangler.jsonc`) wiring adapters and engine.
+- `apps/worker` (`@mafiabot/worker`) — Single Cloudflare Worker + SQLite-backed Durable Objects (`wrangler.jsonc`) wiring adapters, telemetry, and engine.
 
 ## Verification Commands
 
 - Full check (format, build, lint, typecheck, test): `pnpm check`
 - Affected packages only: `pnpm check:affected`
-- Single package (build, typecheck, test): `pnpm turbo run build typecheck test --filter=<pkg-name>` (note: `pnpm check` chains root scripts and does not forward `--filter`)
+- Filtered package check: `pnpm check --filter=<pkg-name>` (e.g. `pnpm check --filter=@mafiabot/engine`)
 - Auto-fix formatting & lint: `pnpm lint:fix && pnpm format`
 - **Shell / Sandbox notes:** Non-interactive shells may not have NVM in `PATH`; if `node`/`pnpm` is missing, prepend `$HOME/.nvm/versions/node/<version>/bin` rather than skipping checks. `apps/worker` tests run `workerd`/Miniflare (requires loopback sockets outside sandbox); pure TS packages run sandboxed.
 

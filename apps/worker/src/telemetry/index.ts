@@ -1,10 +1,10 @@
 import {
   createConsoleJsonLogger,
   createNoopErrorReporter,
+  createSentryErrorReporter,
   createStructuredMetricsRecorder,
   type Telemetry,
-} from '@mafiabot/platform-core';
-import { createSentryErrorReporter } from './sentry.js';
+} from '@mafiabot/telemetry';
 
 export interface TelemetryEnv {
   readonly SENTRY_DSN?: string;
@@ -68,6 +68,21 @@ export async function withTelemetry(
         status: response.status,
         durationMs,
       });
+
+      const reportPromise = telemetry.errors.captureMessage('http.request.server_error', {
+        level: 'error',
+        tags: {
+          method: request.method,
+          path: url.pathname,
+          status: String(response.status),
+        },
+        extra: { requestId, durationMs },
+      });
+      if (ctx) {
+        ctx.waitUntil(reportPromise);
+      } else {
+        await reportPromise;
+      }
     } else {
       telemetry.logger.info('http.request', {
         method: request.method,

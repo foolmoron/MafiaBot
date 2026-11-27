@@ -16,12 +16,12 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "secrets:sync": "node scripts/sync-secrets.mjs",
-    "check": "pnpm format:check && turbo run build && pnpm lint && turbo run typecheck test",
-    "check:affected": "pnpm format:check && turbo run build --affected && pnpm lint && turbo run typecheck test --affected"
+    "check": "node scripts/check.mjs",
+    "check:affected": "node scripts/check.mjs --affected"
   },
   "devDependencies": {
-    "oxlint": "latest",
-    "oxlint-tsgolint": "latest",
+    "oxlint": "^1.95.0",
+    "oxlint-tsgolint": "^7.0.2009",
     "prettier": "^3.10.1",
     "turbo": "^2.5.0",
     "typescript": "^7.0.2",

@@ -44,14 +44,20 @@ export interface StructuredLogEntry {
 
 export function createConsoleJsonLogger(baseContext: LogContext = {}): Logger {
   const emit = (level: LogLevel, message: string, context?: LogContext): void => {
+    const timestamp = new Date().toISOString();
     const entry: StructuredLogEntry = {
       ...baseContext,
       ...context,
-      timestamp: new Date().toISOString(),
+      timestamp,
       level,
       message,
     };
-    const serialized = JSON.stringify(entry);
+    let serialized: string;
+    try {
+      serialized = JSON.stringify(entry);
+    } catch {
+      serialized = JSON.stringify({ timestamp, level, message, serializationError: true });
+    }
     if (level === 'error') {
       console.error(serialized);
     } else if (level === 'warn') {

@@ -11,5 +11,3 @@ export interface ChatPlatformAdapter {
   readonly platform: PlatformId;
   handleRequest(request: Request): Promise<Response>;
 }
-
-export * from './telemetry.js';

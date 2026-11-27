@@ -1,6 +1,6 @@
-declare const __brand: unique symbol;
+declare const brandSymbol: unique symbol;
 
-export type Brand<T, TBrand extends string> = T & { readonly [__brand]: TBrand };
+export type Brand<T, TBrand extends string> = T & { readonly [brandSymbol]: TBrand };
 
 export type Prettify<T> = {
   [K in keyof T]: T[K];

@@ -1,4 +1,4 @@
-import type { ErrorContext, ErrorReporter, Logger } from '@mafiabot/platform-core';
+import type { ErrorContext, ErrorReporter, Logger } from './telemetry.js';
 
 export interface SentryConfig {
   readonly dsn: string;
@@ -8,7 +8,7 @@ export interface SentryConfig {
   readonly fetchImpl?: typeof fetch;
 }
 
-interface ParsedDsn {
+export interface ParsedDsn {
   readonly publicKey: string;
   readonly envelopeUrl: string;
 }
@@ -16,6 +16,9 @@ interface ParsedDsn {
 export function parseSentryDsn(dsn: string): ParsedDsn | null {
   try {
     const url = new URL(dsn);
+    if (url.protocol !== 'https:' && url.protocol !== 'http:') {
+      return null;
+    }
     const publicKey = url.username;
     const pathSegments = url.pathname.split('/').filter(Boolean);
     const projectId = pathSegments.at(-1);
@@ -79,26 +82,26 @@ export function createSentryErrorReporter(config: SentryConfig): ErrorReporter {
   const fetchFn = config.fetchImpl ?? fetch;
 
   const sendEvent = async (payload: Record<string, unknown>): Promise<void> => {
-    const eventId = generateEventId();
-    const sentAt = new Date().toISOString();
-    const header = JSON.stringify({
-      event_id: eventId,
-      sent_at: sentAt,
-      dsn: config.dsn,
-    });
-    const itemHeader = JSON.stringify({ type: 'event' });
-    const body = JSON.stringify({
-      event_id: eventId,
-      timestamp: Date.now() / 1000,
-      platform: 'javascript',
-      ...(config.environment ? { environment: config.environment } : {}),
-      ...(config.release ? { release: config.release } : {}),
-      ...payload,
-    });
-
-    const envelope = `${header}\n${itemHeader}\n${body}`;
-
     try {
+      const eventId = generateEventId();
+      const sentAt = new Date().toISOString();
+      const header = JSON.stringify({
+        event_id: eventId,
+        sent_at: sentAt,
+        dsn: config.dsn,
+      });
+      const itemHeader = JSON.stringify({ type: 'event' });
+      const body = JSON.stringify({
+        event_id: eventId,
+        timestamp: Date.now() / 1000,
+        platform: 'javascript',
+        ...(config.environment ? { environment: config.environment } : {}),
+        ...(config.release ? { release: config.release } : {}),
+        ...payload,
+      });
+
+      const envelope = `${header}\n${itemHeader}\n${body}`;
+
       const response = await fetchFn(parsed.envelopeUrl, {
         method: 'POST',
         headers: {
@@ -110,6 +113,7 @@ export function createSentryErrorReporter(config: SentryConfig): ErrorReporter {
       if (!response.ok) {
         config.logger?.warn('telemetry.sentry.rejected', { status: response.status });
       }
+      await response.body?.cancel();
     } catch (err) {
       config.logger?.warn('telemetry.sentry.transport_error', {
         error: err instanceof Error ? err.message : String(err),

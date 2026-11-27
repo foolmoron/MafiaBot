@@ -74,4 +74,24 @@ describe('telemetry', () => {
     telemetry.metrics.increment('ignored');
     await expect(telemetry.errors.captureMessage('ignored')).resolves.toBeUndefined();
   });
+
+  it('handles circular log contexts without throwing', () => {
+    const logSpy = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+    try {
+      const logger = createConsoleJsonLogger();
+      const circular: Record<string, unknown> = {};
+      circular['self'] = circular;
+      logger.info('circular.event', { circular });
+
+      expect(logSpy).toHaveBeenCalledTimes(1);
+      const parsed: unknown = JSON.parse(String(logSpy.mock.calls[0]?.[0]));
+      expect(parsed).toMatchObject({
+        level: 'info',
+        message: 'circular.event',
+        serializationError: true,
+      });
+    } finally {
+      logSpy.mockRestore();
+    }
+  });
 });
