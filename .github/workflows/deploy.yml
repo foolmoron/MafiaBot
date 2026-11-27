@@ -1,9 +1,12 @@
 name: Deploy Worker
 
 on:
-  push:
-    branches: [main]
   workflow_dispatch:
+    inputs:
+      ref:
+        description: 'Commit SHA, branch, or tag to deploy (defaults to selected branch)'
+        required: false
+        type: string
 
 concurrency:
   group: deploy-worker
@@ -17,6 +20,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
         with:
+          ref: ${{ inputs.ref || github.ref }}
           fetch-depth: 0
 
       - name: Setup pnpm
@@ -32,7 +36,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: .turbo
-          key: ${{ runner.os }}-turbo-${{ github.sha }}
+          key: ${{ runner.os }}-turbo-${{ inputs.ref || github.sha }}
           restore-keys: |
             ${{ runner.os }}-turbo-
 
