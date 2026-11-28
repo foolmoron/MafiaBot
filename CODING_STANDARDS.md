@@ -4,7 +4,7 @@ Review rubric for **MafiaBot**. Subdirectories may define their own `CODING_STAN
 
 ## TypeScript
 
-- No `any`; use `unknown` and narrow it. Prefer `isObj` and `hasProp` from `@mafiabot/utils` over `as` assertions or verbose `typeof` chains. Avoid type assertions (`as`) except at validated boundaries.
+- No `any`; use `unknown` and narrow it. Always use `isObj` and `hasProp` from `@mafiabot/utils` instead of manual `typeof x === 'object'` / `'prop' in x` chains (blocking in review and enforced by `scripts/check.mjs`). Avoid type assertions (`as`) except at validated boundaries.
 - Use discriminated unions for mutually exclusive states and events rather than optional boolean bags.
 - Explicitly type exported functions and module boundaries.
 

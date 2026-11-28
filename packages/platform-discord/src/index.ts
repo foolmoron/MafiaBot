@@ -1,17 +1,88 @@
-import type { ChatPlatformAdapter } from '@mafiabot/platform-core';
+import type { ChatPlatformAdapter, InputDispatcher } from '@mafiabot/platform-core';
+import { hasProp, isObj } from '@mafiabot/utils';
+import {
+  MAFIA_COMMAND_DEFINITION,
+  parseDiscordInteraction,
+  type DiscordInteractionPayload,
+} from './commands.js';
+import { createDiscordRenderer } from './renderer.js';
+import { createDiscordChannelService, type DiscordRestConfig } from './rest.js';
+import { verifyDiscordSignature } from './verify.js';
 
-export interface DiscordAdapterConfig {
+export { MAFIA_COMMAND_DEFINITION, parseDiscordInteraction, verifyDiscordSignature };
+export { createDiscordRenderer } from './renderer.js';
+export { createDiscordChannelService, type DiscordRestConfig } from './rest.js';
+
+export interface DiscordAdapterConfig extends DiscordRestConfig {
   readonly publicKey: string;
+  readonly now?: () => number;
 }
 
-export function createDiscordAdapter(_config: DiscordAdapterConfig): ChatPlatformAdapter {
+const INTERACTION_TYPE_PING = 1;
+const INTERACTION_RESPONSE_PONG = 1;
+const INTERACTION_RESPONSE_CHANNEL_MESSAGE = 4;
+const EPHEMERAL_FLAG = 64;
+
+export function createDiscordAdapter(config: DiscordAdapterConfig): ChatPlatformAdapter {
+  const channels = createDiscordChannelService(config);
+  const renderer = createDiscordRenderer();
+  const now = config.now ?? (() => Date.now());
+
   return {
     platform: 'discord',
-    handleRequest(request: Request): Promise<Response> {
+    channels,
+    renderer,
+
+    async handleIncoming(request: Request, dispatch: InputDispatcher): Promise<Response> {
       if (request.method !== 'POST') {
-        return Promise.resolve(new Response('Method Not Allowed', { status: 405 }));
+        return new Response('Method Not Allowed', { status: 405 });
       }
-      return Promise.resolve(new Response('Not Implemented', { status: 501 }));
+
+      const signature = request.headers.get('X-Signature-Ed25519');
+      const timestamp = request.headers.get('X-Signature-Timestamp');
+      if (!signature || !timestamp) {
+        return new Response('Missing signature headers', { status: 401 });
+      }
+
+      const rawBody = await request.text();
+      const valid = await verifyDiscordSignature(config.publicKey, signature, timestamp, rawBody);
+      if (!valid) {
+        return new Response('Invalid request signature', { status: 401 });
+      }
+
+      let parsed: unknown;
+      try {
+        parsed = JSON.parse(rawBody);
+      } catch {
+        return new Response('Invalid JSON body', { status: 400 });
+      }
+
+      if (!isObj(parsed) || Array.isArray(parsed) || !hasProp(parsed, 'type', 'number')) {
+        return new Response('Invalid interaction payload', { status: 400 });
+      }
+
+      const interaction = parsed as DiscordInteractionPayload;
+
+      if (interaction.type === INTERACTION_TYPE_PING) {
+        return Response.json({ type: INTERACTION_RESPONSE_PONG });
+      }
+
+      const inputEvent = parseDiscordInteraction(interaction, now());
+      if (!inputEvent) {
+        return Response.json({
+          type: INTERACTION_RESPONSE_CHANNEL_MESSAGE,
+          data: { content: 'Unsupported command.', flags: EPHEMERAL_FLAG },
+        });
+      }
+
+      const result = await dispatch(inputEvent);
+      return Response.json({
+        type: INTERACTION_RESPONSE_CHANNEL_MESSAGE,
+        data: {
+          content: result?.reply ?? 'OK',
+          ...(result?.ephemeral ? { flags: EPHEMERAL_FLAG } : {}),
+        },
+      });
     },
   };
 }

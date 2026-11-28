@@ -1,10 +1,158 @@
-import { describe, expect, it } from 'vitest';
-import { createDiscordAdapter } from './index.js';
+import { describe, expect, it, vi } from 'vitest';
+import type { InputEvent } from '@mafiabot/platform-core';
+import {
+  createDiscordAdapter,
+  createDiscordChannelService,
+  createDiscordRenderer,
+  MAFIA_COMMAND_DEFINITION,
+} from './index.js';
+
+function bytesToHex(bytes: Uint8Array): string {
+  return [...bytes].map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+async function createSignedRequest(
+  body: unknown,
+  timestamp = '1700000000',
+): Promise<{ request: Request; publicKeyHex: string }> {
+  const keyPair = await crypto.subtle.generateKey({ name: 'Ed25519' }, true, ['sign', 'verify']);
+  const publicKeyRaw = new Uint8Array(await crypto.subtle.exportKey('raw', keyPair.publicKey));
+  const rawBody = JSON.stringify(body);
+  const signatureRaw = new Uint8Array(
+    await crypto.subtle.sign(
+      { name: 'Ed25519' },
+      keyPair.privateKey,
+      new TextEncoder().encode(`${timestamp}${rawBody}`),
+    ),
+  );
+
+  const request = new Request('https://example.com/interactions/discord', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'X-Signature-Ed25519': bytesToHex(signatureRaw),
+      'X-Signature-Timestamp': timestamp,
+    },
+    body: rawBody,
+  });
+
+  return { request, publicKeyHex: bytesToHex(publicKeyRaw) };
+}
 
 describe('createDiscordAdapter', () => {
-  it('rejects non-POST requests', async () => {
-    const adapter = createDiscordAdapter({ publicKey: 'test-key' });
-    const res = await adapter.handleRequest(new Request('https://example.com', { method: 'GET' }));
+  it('rejects non-POST requests with 405', async () => {
+    const adapter = createDiscordAdapter({ publicKey: '00' });
+    const res = await adapter.handleIncoming(
+      new Request('https://example.com', { method: 'GET' }),
+      async () => {},
+    );
     expect(res.status).toBe(405);
+  });
+
+  it('rejects invalid signatures with 401', async () => {
+    const adapter = createDiscordAdapter({ publicKey: '00'.repeat(32) });
+    const res = await adapter.handleIncoming(
+      new Request('https://example.com', {
+        method: 'POST',
+        headers: {
+          'X-Signature-Ed25519': '00'.repeat(64),
+          'X-Signature-Timestamp': '1700000000',
+        },
+        body: JSON.stringify({ type: 1 }),
+      }),
+      async () => {},
+    );
+    expect(res.status).toBe(401);
+  });
+
+  it('responds to signed Discord PING with PONG', async () => {
+    const { request, publicKeyHex } = await createSignedRequest({ type: 1 });
+    const adapter = createDiscordAdapter({ publicKey: publicKeyHex });
+    const res = await adapter.handleIncoming(request, async () => {});
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ type: 1 });
+  });
+
+  it('parses /mafia vote with required @player USER option into InputEvent', async () => {
+    const voteSub = MAFIA_COMMAND_DEFINITION.options.find((o) => o.name === 'vote');
+    expect(voteSub?.options?.[0]).toMatchObject({ name: 'player', type: 6, required: true });
+
+    const { request, publicKeyHex } = await createSignedRequest({
+      type: 2,
+      channel_id: 'ch-123',
+      member: { user: { id: 'u-1', username: 'alice', global_name: 'Alice' } },
+      data: {
+        name: 'mafia',
+        options: [
+          {
+            name: 'vote',
+            type: 1,
+            options: [{ name: 'player', type: 6, value: 'u-2' }],
+          },
+        ],
+      },
+    });
+
+    const dispatched: InputEvent[] = [];
+    const adapter = createDiscordAdapter({ publicKey: publicKeyHex, now: () => 42000 });
+    const res = await adapter.handleIncoming(request, async (event) => {
+      dispatched.push(event);
+      return { reply: 'Vote recorded!' };
+    });
+
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ type: 4, data: { content: 'Vote recorded!' } });
+    expect(dispatched).toEqual([
+      {
+        type: 'vote.cast',
+        platform: 'discord',
+        channelId: 'ch-123',
+        userId: 'u-1',
+        userName: 'Alice',
+        targetId: 'u-2',
+        timestampMs: 42000,
+      },
+    ]);
+  });
+});
+
+describe('createDiscordRenderer', () => {
+  it('renders semantic building blocks to Discord Markdown', () => {
+    const renderer = createDiscordRenderer();
+    const out = renderer.render([
+      { type: 'heading', level: 2, text: 'Day 1' },
+      {
+        type: 'paragraph',
+        inlines: [
+          { type: 'mention', playerId: 'u-1' },
+          { type: 'text', text: ' voted for ' },
+          { type: 'bold', text: 'Bob' },
+        ],
+      },
+      { type: 'divider' },
+    ]);
+    expect(out.content).toBe('## Day 1\n<@u-1> voted for **Bob**\n---');
+  });
+});
+
+describe('createDiscordChannelService', () => {
+  it('sends permission overwrites mapping read -> VIEW_CHANNEL and post -> SEND_MESSAGES', async () => {
+    const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(new Response(null, { status: 204 }));
+    const service = createDiscordChannelService({
+      botToken: 'test-token',
+      guildId: 'g-1',
+      fetchImpl: fetchMock,
+    });
+
+    await service.setPermission('ch-1', 'u-1', { read: true, post: false });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const [url, init] = fetchMock.mock.calls[0] ?? [];
+    expect(url).toBe('https://discord.com/api/v10/channels/ch-1/permissions/u-1');
+    expect(init?.method).toBe('PUT');
+    expect(JSON.parse(String(init?.body))).toEqual({
+      type: 1,
+      allow: (1n << 10n).toString(),
+      deny: (1n << 11n).toString(),
+    });
   });
 });

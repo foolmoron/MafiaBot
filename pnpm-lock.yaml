@@ -263,6 +263,9 @@ importers:
       '@mafiabot/platform-core':
         specifier: workspace:*
         version: link:../platform-core
+      '@mafiabot/utils':
+        specifier: workspace:*
+        version: link:../utils
 
   packages/telemetry: {}
 

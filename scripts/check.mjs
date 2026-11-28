@@ -1,9 +1,47 @@
 import { spawnSync } from 'node:child_process';
-import { dirname, resolve } from 'node:path';
+import { readdirSync, readFileSync } from 'node:fs';
+import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const rootDir = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const args = process.argv.slice(2);
+
+function checkNoManualTypeofObject() {
+  const roots = ['packages', 'apps'];
+  const violations = [];
+  const pattern = /typeof\s+\w+\s*[!=]==\s*['"]object['"]/;
+
+  function walk(dir) {
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      if (entry.name === 'node_modules' || entry.name === 'dist') {
+        continue;
+      }
+      const fullPath = join(dir, entry.name);
+      if (entry.isDirectory()) {
+        walk(fullPath);
+      } else if (entry.name.endsWith('.ts')) {
+        const rel = relative(rootDir, fullPath).replaceAll('\\', '/');
+        if (rel.startsWith('packages/utils/src/')) {
+          continue;
+        }
+        const lines = readFileSync(fullPath, 'utf8').split('\n');
+        lines.forEach((line, idx) => {
+          if (pattern.test(line)) {
+            violations.push(`${rel}:${idx + 1}: Use isObj()/hasProp() from @mafiabot/utils instead of manual typeof ... === 'object'`);
+          }
+        });
+      }
+    }
+  }
+
+  for (const r of roots) {
+    walk(join(rootDir, r));
+  }
+  if (violations.length > 0) {
+    console.error(violations.join('\n'));
+    process.exit(1);
+  }
+}
 
 function run(command, cmdArgs) {
   const result = spawnSync(command, cmdArgs, {
@@ -57,6 +95,7 @@ function getBuildArgs(passThroughArgs) {
   return buildArgs;
 }
 
+checkNoManualTypeofObject();
 run('pnpm', ['format:check']);
 run('pnpm', getBuildArgs(args));
 run('pnpm', ['lint']);
