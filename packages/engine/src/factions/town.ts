@@ -1,4 +1,4 @@
-import type { FactionDefinition, FactionId } from '../core/types.js';
+import type { FactionId, FactionDefinition } from '../core/types.js';
 
 export const townFaction: FactionDefinition = {
   id: 'town' as FactionId,

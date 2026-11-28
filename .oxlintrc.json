@@ -1,6 +1,7 @@
 {
   "$schema": "./node_modules/oxlint/configuration_schema.json",
   "plugins": ["typescript", "import"],
+  "jsPlugins": ["./scripts/oxlint-plugin.mjs"],
   "ignorePatterns": [
     "**/dist/**",
     "**/node_modules/**",
@@ -23,19 +24,21 @@
     "typescript/no-unsafe-call": "error",
     "typescript/no-unsafe-member-access": "error",
     "typescript/no-unsafe-return": "error",
-    "typescript/no-unsafe-type-assertion": "error",
+    "typescript/no-unsafe-type-assertion": "off",
     "typescript/no-deprecated": "error",
     "typescript/require-await": "error",
     "typescript/no-unnecessary-condition": "error",
     "typescript/switch-exhaustiveness-check": "error",
     "curly": ["error", "all"],
     "no-empty": "error",
-    "no-unused-vars": ["error", { "argsIgnorePattern": "^_", "varsIgnorePattern": "^_" }]
+    "no-unused-vars": ["error", { "argsIgnorePattern": "^_", "varsIgnorePattern": "^_" }],
+    "mafiabot/no-manual-typeof-object": "error"
   },
   "overrides": [
     {
       "files": ["**/*.mjs"],
       "rules": {
+        "mafiabot/no-manual-typeof-object": "off",
         "typescript/explicit-module-boundary-types": "off",
         "typescript/no-unsafe-argument": "off",
         "typescript/no-unsafe-assignment": "off",

@@ -1,4 +1,4 @@
-import type { RoleDefinition, RoleId } from '../core/types.js';
+import type { RoleId, RoleDefinition } from '../core/types.js';
 import { singleTargetComponent } from '../components/target.js';
 
 export const bodyguardRole: RoleDefinition = {

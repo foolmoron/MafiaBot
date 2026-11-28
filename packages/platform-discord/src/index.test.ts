@@ -95,9 +95,9 @@ describe('createDiscordAdapter', () => {
 
     const dispatched: InputEvent[] = [];
     const adapter = createDiscordAdapter({ publicKey: publicKeyHex, now: () => 42000 });
-    const res = await adapter.handleIncoming(request, async (event) => {
+    const res = await adapter.handleIncoming(request, (event) => {
       dispatched.push(event);
-      return { reply: 'Vote recorded!' };
+      return Promise.resolve({ reply: 'Vote recorded!' });
     });
 
     expect(res.status).toBe(200);
@@ -149,7 +149,7 @@ describe('createDiscordChannelService', () => {
     const [url, init] = fetchMock.mock.calls[0] ?? [];
     expect(url).toBe('https://discord.com/api/v10/channels/ch-1/permissions/u-1');
     expect(init?.method).toBe('PUT');
-    expect(JSON.parse(String(init?.body))).toEqual({
+    expect(JSON.parse(typeof init?.body === 'string' ? init.body : '')).toEqual({
       type: 1,
       allow: (1n << 10n).toString(),
       deny: (1n << 11n).toString(),

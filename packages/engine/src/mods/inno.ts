@@ -1,5 +1,5 @@
 import type { RoleComponent } from '../components/types.js';
-import type { ModDefinition, ModId } from '../core/types.js';
+import type { ModId, ModDefinition } from '../core/types.js';
 
 export const innoComponent: RoleComponent = () => ({
   forceInnocent: true,

@@ -51,6 +51,9 @@ jobs:
       - name: Lint
         run: pnpm lint
 
+      - name: Test repo scripts
+        run: pnpm test:scripts
+
       - name: Run affected typecheck & tests
         run: pnpm turbo run typecheck test --affected
         env:

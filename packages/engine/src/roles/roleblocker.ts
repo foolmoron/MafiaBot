@@ -1,7 +1,7 @@
 import { singleTargetComponent } from '../components/target.js';
 import type { RoleComponent } from '../components/types.js';
 import { bold, paragraph } from '../core/blocks.js';
-import type { RoleDefinition, RoleId } from '../core/types.js';
+import type { RoleId, RoleDefinition } from '../core/types.js';
 
 export function roleblockerCoreComponent(id: string, name: string): RoleComponent {
   return (base) => ({
@@ -25,7 +25,7 @@ export function roleblockerCoreComponent(id: string, name: string): RoleComponen
           candidate &&
           candidate.actorId === targetId &&
           candidate.tags?.includes('redirect') &&
-          !candidate.tags?.includes('unblockable')
+          !candidate.tags.includes('unblockable')
         ) {
           ctx.nightActions.splice(i, 1);
         }

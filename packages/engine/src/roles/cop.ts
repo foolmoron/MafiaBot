@@ -1,6 +1,6 @@
 import { bold, mention, paragraph, text } from '../core/blocks.js';
 import type { RoleComponent } from '../components/types.js';
-import type { FactionId, RoleDefinition, RoleId } from '../core/types.js';
+import type { RoleId, FactionId, RoleDefinition } from '../core/types.js';
 import { singleTargetComponent } from '../components/target.js';
 
 const copCoreComponent: RoleComponent = (base) => ({

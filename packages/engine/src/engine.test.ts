@@ -4,10 +4,12 @@ import {
   defaultRegistry,
   reduce,
   resolveRole,
+  type ChannelId,
   type EngineEvent,
   type FactionId,
   type GameEffect,
   type GameState,
+  type HookContext,
   type ModId,
   type PlayerId,
   type RoleAssignment,
@@ -15,21 +17,10 @@ import {
   type RoleId,
 } from './index.js';
 
-function pid(id: string): PlayerId {
-  return id as PlayerId;
-}
-
-function rid(id: string): RoleId {
-  return id as RoleId;
-}
-
-function fid(id: string): FactionId {
-  return id as FactionId;
-}
-
-function mid(id: string): ModId {
-  return id as ModId;
-}
+const pid = (id: string): PlayerId => id as PlayerId;
+const rid = (id: string): RoleId => id as RoleId;
+const fid = (id: string): FactionId => id as FactionId;
+const mid = (id: string): ModId => id as ModId;
 
 function runSteps(
   initial: GameState,
@@ -117,14 +108,46 @@ describe('OOP RoleComponent stacking', () => {
       },
     });
 
+    const stubState = createGameRoom('stub');
+    const stubPlayer = {
+      id: pid('p1'),
+      name: 'Stub',
+      alive: true,
+      factionId: fid('town'),
+      roleId: rid('vanilla'),
+      modIds: [],
+      confirmed: true,
+      state: {},
+    };
     const stackedAB = resolveRole([compA, compB]);
+    const stubCtx: HookContext = {
+      state: stubState,
+      player: stubPlayer,
+      role: stackedAB,
+      registry: defaultRegistry,
+      nightActions: [],
+      killIntents: [],
+      protectIntents: [],
+      getPlayer: () => undefined,
+      resolvePlayerRole: () => stackedAB,
+      getPlayerState: () => undefined,
+      setPlayerState: () => {},
+      emit: () => {},
+      sendDm: () => {},
+      sendMain: () => {},
+      addKill: () => {},
+      addProtect: () => {},
+      dmChannelId: () => 'stub-dm' as ChannelId,
+      mainChannelId: 'stub-main' as ChannelId,
+      nextRandomInt: () => 0,
+    };
     expect(stackedAB.ammo).toBe(2);
-    stackedAB.onDayStart(undefined as never);
+    stackedAB.onDayStart(stubCtx);
     expect(calls).toEqual(['A', 'B']);
 
     calls.length = 0;
     const stackedABC = resolveRole([compA, compB, compC]);
-    stackedABC.onDayStart(undefined as never);
+    stackedABC.onDayStart(stubCtx);
     expect(calls).toEqual(['C-only']);
   });
 });

@@ -1,5 +1,5 @@
 import { doubleTargetComponent } from '../components/target.js';
-import type { RoleDefinition, RoleId } from '../core/types.js';
+import type { RoleId, RoleDefinition } from '../core/types.js';
 
 export const busDriverRole: RoleDefinition = {
   id: 'bus-driver' as RoleId,

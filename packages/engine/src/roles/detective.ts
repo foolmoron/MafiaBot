@@ -1,5 +1,5 @@
 import { bold, mention, paragraph, text } from '../core/blocks.js';
-import type { RoleDefinition, RoleId } from '../core/types.js';
+import type { RoleId, RoleDefinition } from '../core/types.js';
 import { singleTargetComponent } from '../components/target.js';
 
 export const detectiveRole: RoleDefinition = {

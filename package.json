@@ -9,6 +9,7 @@
     "build": "turbo run build",
     "dev": "turbo run dev",
     "test": "turbo run test",
+    "test:scripts": "vitest run scripts",
     "test:watch": "vitest",
     "typecheck": "turbo run typecheck",
     "lint": "oxlint --type-aware",

@@ -150,7 +150,14 @@ function toEngineEvent(input: InputEvent): EngineEvent | null {
         actorId: input.userId as PlayerId,
         timestampMs: input.timestampMs,
       };
-    default:
+    case 'game.create':
+    case 'game.start':
+    case 'info.players':
+    case 'info.role':
+    case 'info.votes':
       return null;
+    default:
+      const _: never = input;
   }
+  return null;
 }
