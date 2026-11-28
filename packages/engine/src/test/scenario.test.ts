@@ -17,7 +17,8 @@ describe('engine regression scenario harness', () => {
           name: 'remains in lobby phase',
           action: { type: 'noop' },
           assert: (state) => {
-            expect(state).toEqual({ id: 'game-1', phase: 'lobby' });
+            expect(state.phase).toBe('lobby');
+            expect(state.day).toBe(0);
           },
         },
       ],

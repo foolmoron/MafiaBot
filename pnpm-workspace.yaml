@@ -2,6 +2,15 @@ packages:
   - 'apps/*'
   - 'packages/*'
 
-onlyBuiltDependencies:
-  - esbuild
-  - workerd
+minimumReleaseAgeExclude:
+  - '@cloudflare/vitest-plugin@1.10.0'
+  - '@cloudflare/workers-utils@0.58.0'
+  - miniflare@5.20261127.0-beta
+  - '@rollup/*'
+  - postcss@8.5.34
+  - rollup@4.68.9
+  - wrangler@4.169.0
+
+allowBuilds:
+  esbuild: true
+  workerd: true

@@ -1,0 +1,830 @@
+import type { JsonPrimitive, JsonRecord } from '@mafiabot/utils';
+import {
+  bold,
+  buildVoteTallyBlocks,
+  heading,
+  mention,
+  majorityOf,
+  paragraph,
+  text,
+} from './blocks.js';
+import { type HookContext, type ResolvedRole, resolveRole } from '../components/types.js';
+import type { GameEffect } from './effects.js';
+import type {
+  ChannelId,
+  EngineEvent,
+  FactionId,
+  GameId,
+  GameRegistry,
+  GameState,
+  KillIntent,
+  NightAction,
+  PlayerId,
+  PlayerState,
+  ProtectIntent,
+  RoleId,
+  Vote,
+} from './types.js';
+
+export interface ReduceResult {
+  readonly state: GameState;
+  readonly effects: readonly GameEffect[];
+}
+
+export interface ReduceOptions {
+  readonly nextRandomInt?: (maxExclusive: number) => number;
+}
+
+export function mainChannelId(gameId: GameId): ChannelId {
+  return `game:${gameId}:main` as ChannelId;
+}
+
+export function dmChannelId(gameId: GameId, playerId: PlayerId): ChannelId {
+  return `game:${gameId}:dm:${playerId}` as ChannelId;
+}
+
+export function groupChannelId(gameId: GameId, groupKey: string): ChannelId {
+  return `game:${gameId}:group:${groupKey}` as ChannelId;
+}
+
+export function createGameRoom(id: string): GameState {
+  return {
+    id: id as GameId,
+    phase: 'lobby',
+    day: 0,
+    players: [],
+    votes: [],
+    voteHistory: [],
+    nightActions: [],
+    pendingKills: [],
+  };
+}
+
+export function resolvePlayerRole(player: PlayerState, registry: GameRegistry): ResolvedRole {
+  const roleDef = registry.roles[player.roleId];
+  const components = [...(roleDef?.components ?? [])];
+  for (const modId of player.modIds) {
+    const modDef = registry.mods[modId];
+    if (modDef) {
+      components.push(modDef.component);
+    }
+  }
+  return resolveRole(components);
+}
+
+interface MutableContext {
+  state: GameState;
+  players: PlayerState[];
+  nightActions: NightAction[];
+  killIntents: KillIntent[];
+  protectIntents: ProtectIntent[];
+  pendingKills: KillIntent[];
+  effects: GameEffect[];
+  killCounter: number;
+  readonly registry: GameRegistry;
+  readonly nextRandomInt: (maxExclusive: number) => number;
+}
+
+function makeHookContext(m: MutableContext, playerIndex: number): HookContext {
+  const player = m.players[playerIndex];
+  if (!player) {
+    throw new Error(`Player index ${playerIndex} out of bounds`);
+  }
+  const role = resolvePlayerRole(player, m.registry);
+  const mainId = mainChannelId(m.state.id);
+
+  return {
+    get state() {
+      return { ...m.state, players: m.players, nightActions: m.nightActions };
+    },
+    get player() {
+      return m.players[playerIndex] ?? player;
+    },
+    role,
+    registry: m.registry,
+    nightActions: m.nightActions,
+    killIntents: m.killIntents,
+    protectIntents: m.protectIntents,
+    getPlayer: (id) => m.players.find((p) => p.id === id),
+    resolvePlayerRole: (p) => resolvePlayerRole(p, m.registry),
+    getPlayerState: (key) => m.players[playerIndex]?.state[key],
+    setPlayerState: (key, value: JsonPrimitive | readonly JsonPrimitive[]) => {
+      const current = m.players[playerIndex];
+      if (!current) {
+        return;
+      }
+      const nextState: JsonRecord = { ...current.state, [key]: value };
+      m.players[playerIndex] = { ...current, state: nextState };
+    },
+    emit: (effect) => {
+      m.effects.push(effect);
+    },
+    sendDm: (playerId, blocks) => {
+      m.effects.push({
+        type: 'message.send',
+        channelId: dmChannelId(m.state.id, playerId),
+        blocks,
+      });
+    },
+    sendMain: (blocks) => {
+      m.effects.push({
+        type: 'message.send',
+        channelId: mainId,
+        blocks,
+      });
+    },
+    addKill: (intent) => {
+      m.killCounter += 1;
+      m.killIntents.push({ ...intent, id: `kill-${m.state.day}-${m.killCounter}` });
+    },
+    addProtect: (intent) => {
+      m.protectIntents.push(intent);
+    },
+    dmChannelId: (playerId) => dmChannelId(m.state.id, playerId),
+    mainChannelId: mainId,
+    nextRandomInt: m.nextRandomInt,
+  };
+}
+
+function checkVictory(m: MutableContext): boolean {
+  const snapshot: GameState = { ...m.state, players: m.players };
+  const winners: PlayerId[] = [];
+  const winningFactionSet = new Set<FactionId>();
+
+  for (const player of m.players) {
+    const faction = m.registry.factions[player.factionId];
+    if (faction && faction.isVictory(snapshot, player)) {
+      winners.push(player.id);
+      winningFactionSet.add(player.factionId);
+    }
+  }
+
+  if (winners.length === 0) {
+    return false;
+  }
+
+  const winningFactionIds = [...winningFactionSet];
+  m.state = {
+    ...m.state,
+    phase: 'game-over',
+    players: m.players,
+    winners,
+    winningFactionIds,
+  };
+  m.effects.push({
+    type: 'message.send',
+    channelId: mainChannelId(m.state.id),
+    blocks: [
+      heading(2, 'Game Over!'),
+      paragraph(text('Winning factions: '), bold(winningFactionIds.join(', '))),
+    ],
+  });
+  m.effects.push({
+    type: 'game.ended',
+    winners,
+    winningFactionIds,
+  });
+  return true;
+}
+
+function startDay(m: MutableContext): void {
+  const nextDay = m.state.day + 1;
+  m.state = {
+    ...m.state,
+    phase: 'day',
+    day: nextDay,
+    votes: [],
+    nightActions: [],
+  };
+  m.nightActions = [];
+
+  const aliveCount = m.players.filter((p) => p.alive).length;
+  m.effects.push({
+    type: 'message.send',
+    channelId: mainChannelId(m.state.id),
+    blocks: [
+      heading(2, `Day ${nextDay}`),
+      paragraph(bold(`${aliveCount} alive, ${majorityOf(aliveCount)} to lynch.`)),
+    ],
+  });
+
+  for (let i = 0; i < m.players.length; i += 1) {
+    const p = m.players[i];
+    if (p?.alive) {
+      const ctx = makeHookContext(m, i);
+      ctx.role.onDayStart(ctx);
+    }
+  }
+}
+
+function startNight(m: MutableContext): void {
+  m.state = {
+    ...m.state,
+    phase: 'night',
+    nightActions: [],
+  };
+  m.nightActions = [];
+
+  m.effects.push({
+    type: 'message.send',
+    channelId: mainChannelId(m.state.id),
+    blocks: [
+      heading(2, `Night ${m.state.day}`),
+      paragraph(text('Night has fallen. Submit your night actions via DM.')),
+    ],
+  });
+
+  for (let i = 0; i < m.players.length; i += 1) {
+    const p = m.players[i];
+    if (p?.alive) {
+      const ctx = makeHookContext(m, i);
+      ctx.setPlayerState('didAction', false);
+      ctx.setPlayerState('noAction', false);
+      ctx.role.onNightStart(ctx);
+    }
+  }
+}
+
+function startGamePlaying(m: MutableContext): void {
+  const mainId = mainChannelId(m.state.id);
+  m.effects.push({
+    type: 'channel.create',
+    channelId: mainId,
+    kind: 'main',
+    name: `mafia-${m.state.id}`,
+  });
+
+  // Group channels by faction (sharedChannel: true) and by role/mod sharedChannel (e.g. mason)
+  const groupMembers = new Map<string, { name: string; members: PlayerId[] }>();
+
+  for (let i = 0; i < m.players.length; i += 1) {
+    const p = m.players[i];
+    if (!p) {
+      continue;
+    }
+    const role = resolvePlayerRole(p, m.registry);
+    const faction = m.registry.factions[p.factionId];
+
+    m.effects.push({ type: 'channel.addMember', channelId: mainId, playerId: p.id });
+
+    // Send Role Card DM
+    m.effects.push({
+      type: 'message.send',
+      channelId: dmChannelId(m.state.id, p.id),
+      blocks: [
+        heading(3, `Your Role: ${faction?.name ?? p.factionId} ${role.name}`),
+        paragraph(text(role.description)),
+      ],
+    });
+
+    if (faction?.sharedChannel) {
+      const key = `faction:${p.factionId}`;
+      const entry = groupMembers.get(key) ?? { name: `${faction.name} Chat`, members: [] };
+      entry.members.push(p.id);
+      groupMembers.set(key, entry);
+    }
+
+    if (role.sharedChannel) {
+      const key = `role:${role.sharedChannel}`;
+      const entry = groupMembers.get(key) ?? { name: `${role.sharedChannel} Chat`, members: [] };
+      entry.members.push(p.id);
+      groupMembers.set(key, entry);
+    }
+  }
+
+  for (const [key, group] of groupMembers.entries()) {
+    const chId = groupChannelId(m.state.id, key);
+    m.effects.push({ type: 'channel.create', channelId: chId, kind: 'group', name: group.name });
+    for (const memberId of group.members) {
+      m.effects.push({ type: 'channel.addMember', channelId: chId, playerId: memberId });
+      m.effects.push({
+        type: 'channel.setPermission',
+        channelId: chId,
+        playerId: memberId,
+        read: true,
+        write: true,
+      });
+    }
+  }
+
+  for (let i = 0; i < m.players.length; i += 1) {
+    const ctx = makeHookContext(m, i);
+    ctx.role.onGameStart(ctx);
+  }
+
+  startDay(m);
+}
+
+function killPlayer(m: MutableContext, targetId: PlayerId, reason: string): boolean {
+  const idx = m.players.findIndex((p) => p.id === targetId);
+  const target = m.players[idx];
+  if (!target || !target.alive) {
+    return false;
+  }
+  m.players[idx] = { ...target, alive: false, deathReason: reason };
+  m.effects.push({
+    type: 'channel.setPermission',
+    channelId: mainChannelId(m.state.id),
+    playerId: target.id,
+    write: false,
+  });
+  return true;
+}
+
+function resolveDayEnd(
+  m: MutableContext,
+  lynchTargetId: PlayerId | 'NO_LYNCH',
+  hammerPlayerId?: PlayerId,
+): void {
+  m.state = {
+    ...m.state,
+    phase: 'day-end',
+    voteHistory: [...m.state.voteHistory, { day: m.state.day, votes: m.state.votes }],
+  };
+
+  if (lynchTargetId === 'NO_LYNCH') {
+    m.effects.push({
+      type: 'message.send',
+      channelId: mainChannelId(m.state.id),
+      blocks: [paragraph(text('No one was lynched today.'))],
+    });
+  } else {
+    const idx = m.players.findIndex((p) => p.id === lynchTargetId);
+    const lynched = m.players[idx];
+    if (lynched && lynched.alive) {
+      const ctx = makeHookContext(m, idx);
+      ctx.role.onLynched(ctx, hammerPlayerId);
+      killPlayer(m, lynched.id, `Lynched D${m.state.day}`);
+      const role = resolvePlayerRole(lynched, m.registry);
+      const faction = m.registry.factions[lynched.factionId];
+      m.effects.push({
+        type: 'message.send',
+        channelId: mainChannelId(m.state.id),
+        blocks: [
+          paragraph(
+            mention(lynched.id),
+            text(', the '),
+            bold(`${faction?.name ?? lynched.factionId} ${role.trueName ?? role.name}`),
+            text(', was lynched!'),
+          ),
+        ],
+      });
+
+      // Apply any immediate kills triggered by onLynched (e.g. Bomb)
+      for (const intent of m.killIntents) {
+        if (killPlayer(m, intent.targetId, intent.reason)) {
+          m.effects.push({
+            type: 'message.send',
+            channelId: mainChannelId(m.state.id),
+            blocks: [paragraph(mention(intent.targetId), text(` died (${intent.reason})!`))],
+          });
+        }
+      }
+      m.killIntents = [];
+    }
+  }
+
+  if (!checkVictory(m)) {
+    startNight(m);
+  }
+}
+
+function resolveNight(m: MutableContext): void {
+  // 1. night-pre-block: advance pending delayed kills + run onNightPreBlock
+  m.state = { ...m.state, phase: 'night-pre-block' };
+  const remainingPending: KillIntent[] = [];
+  for (const pending of m.pendingKills) {
+    const nextDelay = (pending.delayDays ?? 1) - 1;
+    if (nextDelay <= 0) {
+      m.killIntents.push({ ...pending, delayDays: 0 });
+    } else {
+      remainingPending.push({ ...pending, delayDays: nextDelay });
+    }
+  }
+  m.pendingKills = remainingPending;
+
+  for (let i = 0; i < m.players.length; i += 1) {
+    if (m.players[i]?.alive) {
+      const ctx = makeHookContext(m, i);
+      ctx.role.onNightPreBlock(ctx);
+    }
+  }
+
+  // 2. night-block-redirect
+  m.state = { ...m.state, phase: 'night-block-redirect' };
+  for (let i = 0; i < m.players.length; i += 1) {
+    if (m.players[i]?.alive) {
+      const ctx = makeHookContext(m, i);
+      ctx.role.onNightBlockRedirect(ctx);
+    }
+  }
+
+  // 3. night-redirect
+  m.state = { ...m.state, phase: 'night-redirect' };
+  for (let i = 0; i < m.players.length; i += 1) {
+    if (m.players[i]?.alive) {
+      const ctx = makeHookContext(m, i);
+      ctx.role.onNightRedirect(ctx);
+    }
+  }
+
+  // 4. night-block
+  m.state = { ...m.state, phase: 'night-block' };
+  for (let i = 0; i < m.players.length; i += 1) {
+    if (m.players[i]?.alive) {
+      const ctx = makeHookContext(m, i);
+      ctx.role.onNightBlock(ctx);
+    }
+  }
+
+  // 5. night-action
+  m.state = { ...m.state, phase: 'night-action' };
+  for (let i = 0; i < m.players.length; i += 1) {
+    if (m.players[i]?.alive) {
+      const ctx = makeHookContext(m, i);
+      ctx.role.onNightAction(ctx);
+    }
+  }
+
+  // 6. night-post-action
+  m.state = { ...m.state, phase: 'night-post-action' };
+  for (let i = 0; i < m.players.length; i += 1) {
+    if (m.players[i]?.alive) {
+      const ctx = makeHookContext(m, i);
+      ctx.role.onNightPostAction(ctx);
+    }
+  }
+
+  // 7. night-resolve
+  m.state = { ...m.state, phase: 'night-resolve' };
+  const diedTonight: { playerId: PlayerId; reason: string }[] = [];
+
+  for (const intent of m.killIntents) {
+    if ((intent.delayDays ?? 0) > 0) {
+      m.pendingKills.push(intent);
+      continue;
+    }
+
+    const target = m.players.find((p) => p.id === intent.targetId);
+    if (!target || !target.alive) {
+      continue;
+    }
+
+    if (!intent.unstoppable) {
+      const isProtectable = intent.protectable !== false;
+      const protectsOnTarget = m.protectIntents.filter((p) => p.targetId === target.id);
+      const hasDoctorProtect = isProtectable && protectsOnTarget.some((p) => p.kind === 'protect');
+      if (hasDoctorProtect) {
+        continue;
+      }
+
+      const guard = isProtectable ? protectsOnTarget.find((p) => p.kind === 'guard') : undefined;
+      if (guard) {
+        if (killPlayer(m, guard.sourceId, `Guarding N${m.state.day}`)) {
+          diedTonight.push({ playerId: guard.sourceId, reason: `Guarding N${m.state.day}` });
+        }
+        continue;
+      }
+
+      const targetRole = resolvePlayerRole(target, m.registry);
+      if (intent.bulletproofable && targetRole.bulletproof) {
+        continue;
+      }
+    }
+
+    if (killPlayer(m, target.id, intent.reason)) {
+      diedTonight.push({ playerId: target.id, reason: intent.reason });
+    }
+  }
+
+  // 8. night-end
+  m.state = { ...m.state, phase: 'night-end', pendingKills: m.pendingKills };
+  if (diedTonight.length === 0) {
+    m.effects.push({
+      type: 'message.send',
+      channelId: mainChannelId(m.state.id),
+      blocks: [paragraph(text('No one died last night!'))],
+    });
+  } else {
+    for (const death of diedTonight) {
+      const deadPlayer = m.players.find((p) => p.id === death.playerId);
+      if (!deadPlayer) {
+        continue;
+      }
+      const role = resolvePlayerRole(deadPlayer, m.registry);
+      const faction = m.registry.factions[deadPlayer.factionId];
+      m.effects.push({
+        type: 'message.send',
+        channelId: mainChannelId(m.state.id),
+        blocks: [
+          paragraph(
+            mention(deadPlayer.id),
+            text(', the '),
+            bold(`${faction?.name ?? deadPlayer.factionId} ${role.trueName ?? role.name}`),
+            text(`, died last night (${death.reason})!`),
+          ),
+        ],
+      });
+    }
+  }
+
+  if (!checkVictory(m)) {
+    startDay(m);
+  }
+}
+
+function areAllNightActionsComplete(m: MutableContext): boolean {
+  for (let i = 0; i < m.players.length; i += 1) {
+    const p = m.players[i];
+    if (!p?.alive) {
+      continue;
+    }
+    const ctx = makeHookContext(m, i);
+    if (ctx.role.targetCount === 0) {
+      continue;
+    }
+    if (ctx.role.canAct(ctx) !== true) {
+      continue;
+    }
+    const done = Boolean(p.state.didAction) || Boolean(p.state.noAction);
+    if (!done) {
+      return false;
+    }
+  }
+  return true;
+}
+
+export function reduce(
+  state: GameState,
+  event: EngineEvent,
+  registry: GameRegistry,
+  options?: ReduceOptions,
+): ReduceResult {
+  const m: MutableContext = {
+    state,
+    players: [...state.players],
+    nightActions: [...state.nightActions],
+    killIntents: [],
+    protectIntents: [],
+    pendingKills: [...state.pendingKills],
+    effects: [],
+    killCounter: 0,
+    registry,
+    nextRandomInt:
+      options?.nextRandomInt ??
+      (() => {
+        throw new Error('nextRandomInt must be injected in ReduceOptions for random actions');
+      }),
+  };
+
+  switch (event.type) {
+    case 'player.join': {
+      if (m.state.phase !== 'lobby') {
+        break;
+      }
+      if (m.players.some((p) => p.id === event.playerId)) {
+        break;
+      }
+      const newPlayer: PlayerState = {
+        id: event.playerId,
+        name: event.name,
+        alive: true,
+        factionId: 'town' as FactionId,
+        roleId: 'vanilla' as RoleId,
+        modIds: [],
+        confirmed: false,
+        state: {},
+      };
+      m.players.push(newPlayer);
+      m.state = {
+        ...m.state,
+        hostId: m.state.hostId ?? event.playerId,
+        players: m.players,
+      };
+      break;
+    }
+
+    case 'player.leave': {
+      if (m.state.phase !== 'lobby') {
+        break;
+      }
+      m.players = m.players.filter((p) => p.id !== event.playerId);
+      m.state = { ...m.state, players: m.players };
+      break;
+    }
+
+    case 'game.start': {
+      if (m.state.phase !== 'lobby') {
+        break;
+      }
+      const assignmentMap = new Map(event.assignments.map((a) => [a.playerId, a]));
+      m.players = m.players.map((p) => {
+        const assigned = assignmentMap.get(p.id);
+        if (!assigned) {
+          return p;
+        }
+        return {
+          ...p,
+          factionId: assigned.factionId,
+          roleId: assigned.roleId,
+          modIds: assigned.modIds ?? [],
+          confirmed: !event.requireConfirm,
+        };
+      });
+      m.state = { ...m.state, players: m.players };
+
+      if (event.requireConfirm) {
+        m.state = { ...m.state, phase: 'confirming' };
+      } else {
+        startGamePlaying(m);
+      }
+      break;
+    }
+
+    case 'player.confirm': {
+      if (m.state.phase !== 'confirming') {
+        break;
+      }
+      m.players = m.players.map((p) => (p.id === event.playerId ? { ...p, confirmed: true } : p));
+      m.state = { ...m.state, players: m.players };
+      if (m.players.every((p) => p.confirmed)) {
+        startGamePlaying(m);
+      }
+      break;
+    }
+
+    case 'vote.cast': {
+      if (m.state.phase !== 'day') {
+        break;
+      }
+      const voter = m.players.find((p) => p.id === event.voterId && p.alive);
+      if (!voter) {
+        break;
+      }
+      if (event.targetId !== 'NO_LYNCH') {
+        const target = m.players.find((p) => p.id === event.targetId && p.alive);
+        if (!target || target.id === voter.id) {
+          break;
+        }
+      }
+
+      const filteredVotes = m.state.votes.filter((v) => v.voterId !== event.voterId);
+      const nextVote: Vote = {
+        voterId: event.voterId,
+        targetId: event.targetId,
+        timestampMs: event.timestampMs,
+      };
+      const nextVotes = [...filteredVotes, nextVote];
+      m.state = { ...m.state, votes: nextVotes };
+
+      m.effects.push({
+        type: 'message.send',
+        channelId: mainChannelId(m.state.id),
+        blocks: buildVoteTallyBlocks(nextVotes, m.players),
+      });
+
+      const aliveCount = m.players.filter((p) => p.alive).length;
+      const required = majorityOf(aliveCount);
+      const votesForTarget = nextVotes.filter((v) => v.targetId === event.targetId).length;
+      if (votesForTarget >= required) {
+        resolveDayEnd(m, event.targetId, event.voterId);
+      }
+      break;
+    }
+
+    case 'vote.remove': {
+      if (m.state.phase !== 'day') {
+        break;
+      }
+      const nextVotes = m.state.votes.filter((v) => v.voterId !== event.voterId);
+      m.state = { ...m.state, votes: nextVotes };
+      m.effects.push({
+        type: 'message.send',
+        channelId: mainChannelId(m.state.id),
+        blocks: buildVoteTallyBlocks(nextVotes, m.players),
+      });
+      break;
+    }
+
+    case 'night.action': {
+      if (m.state.phase !== 'night') {
+        break;
+      }
+      const actorIdx = m.players.findIndex((p) => p.id === event.actorId && p.alive);
+      if (actorIdx === -1) {
+        break;
+      }
+      const ctx = makeHookContext(m, actorIdx);
+      if (ctx.role.targetCount === 0 || !ctx.role.actionType) {
+        break;
+      }
+      const canActResult = ctx.role.canAct(ctx);
+      if (canActResult !== true) {
+        ctx.sendDm(event.actorId, [paragraph(text(canActResult))]);
+        break;
+      }
+      if (event.targetIds.length !== ctx.role.targetCount) {
+        break;
+      }
+      const allValid = event.targetIds.every((tid) => {
+        const target = m.players.find((p) => p.id === tid && p.alive);
+        if (!target) {
+          return false;
+        }
+        if (ctx.role.canSelfTarget === false && tid === event.actorId) {
+          return false;
+        }
+        return true;
+      });
+      if (!allValid) {
+        break;
+      }
+      if (ctx.role.targetCount === 2 && event.targetIds[0] === event.targetIds[1]) {
+        break;
+      }
+
+      m.nightActions = m.nightActions.filter(
+        (a) => !(a.actorId === event.actorId && a.actionType === ctx.role.actionType),
+      );
+      m.nightActions.push({
+        actorId: event.actorId,
+        actionType: ctx.role.actionType,
+        targetIds: [...event.targetIds],
+        ...(ctx.role.actionTags ? { tags: ctx.role.actionTags } : {}),
+      });
+      ctx.setPlayerState('didAction', true);
+      ctx.setPlayerState('noAction', false);
+
+      if (areAllNightActionsComplete(m)) {
+        resolveNight(m);
+      }
+      break;
+    }
+
+    case 'night.cancel': {
+      if (m.state.phase !== 'night') {
+        break;
+      }
+      const actorIdx = m.players.findIndex((p) => p.id === event.actorId && p.alive);
+      if (actorIdx === -1) {
+        break;
+      }
+      const ctx = makeHookContext(m, actorIdx);
+      m.nightActions = m.nightActions.filter((a) => a.actorId !== event.actorId);
+      ctx.setPlayerState('didAction', false);
+      break;
+    }
+
+    case 'night.none': {
+      if (m.state.phase !== 'night') {
+        break;
+      }
+      const actorIdx = m.players.findIndex((p) => p.id === event.actorId && p.alive);
+      if (actorIdx === -1) {
+        break;
+      }
+      const ctx = makeHookContext(m, actorIdx);
+      if (ctx.role.mustDoAction) {
+        break;
+      }
+      m.nightActions = m.nightActions.filter((a) => a.actorId !== event.actorId);
+      ctx.setPlayerState('didAction', false);
+      ctx.setPlayerState('noAction', true);
+
+      if (areAllNightActionsComplete(m)) {
+        resolveNight(m);
+      }
+      break;
+    }
+
+    case 'phase.timeout': {
+      if (m.state.phase === 'day') {
+        resolveDayEnd(m, 'NO_LYNCH');
+      } else if (m.state.phase === 'night') {
+        for (let i = 0; i < m.players.length; i += 1) {
+          const p = m.players[i];
+          if (!p?.alive) {
+            continue;
+          }
+          const done = Boolean(p.state.didAction) || Boolean(p.state.noAction);
+          if (!done) {
+            const ctx = makeHookContext(m, i);
+            ctx.role.onForceNightAction(ctx);
+          }
+        }
+        resolveNight(m);
+      }
+      break;
+    }
+  }
+
+  return {
+    state: {
+      ...m.state,
+      players: m.players,
+      nightActions: m.nightActions,
+      pendingKills: m.pendingKills,
+    },
+    effects: m.effects,
+  };
+}

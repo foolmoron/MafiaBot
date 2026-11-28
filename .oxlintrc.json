@@ -28,6 +28,7 @@
     "typescript/require-await": "error",
     "typescript/no-unnecessary-condition": "error",
     "typescript/switch-exhaustiveness-check": "error",
+    "curly": ["error", "all"],
     "no-empty": "error",
     "no-unused-vars": ["error", { "argsIgnorePattern": "^_", "varsIgnorePattern": "^_" }]
   },

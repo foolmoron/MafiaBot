@@ -1,8 +1,19 @@
-export interface GameState {
-  readonly id: string;
-  readonly phase: 'lobby';
-}
+export * from './components/index.js';
+export * from './core/blocks.js';
+export * from './core/effects.js';
+export * from './core/reducer.js';
+export * from './core/types.js';
+export * from './factions/index.js';
+export * from './mods/index.js';
+export * from './roles/index.js';
 
-export function createGameRoom(id: string): GameState {
-  return { id, phase: 'lobby' };
-}
+import type { GameRegistry } from './core/types.js';
+import { defaultFactions } from './factions/index.js';
+import { defaultMods } from './mods/index.js';
+import { defaultRoles } from './roles/index.js';
+
+export const defaultRegistry: GameRegistry = {
+  factions: defaultFactions,
+  roles: defaultRoles,
+  mods: defaultMods,
+};
