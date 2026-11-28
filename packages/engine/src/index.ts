@@ -2,6 +2,7 @@ export * from './components/index.js';
 export * from './core/blocks.js';
 export * from './core/effects.js';
 export * from './core/reducer.js';
+export * from './core/schema.js';
 export * from './core/types.js';
 export * from './factions/index.js';
 export * from './mods/index.js';

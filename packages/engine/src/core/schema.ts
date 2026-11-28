@@ -1,0 +1,77 @@
+import { z } from 'zod';
+import {
+  PHASES,
+  type FactionId,
+  type GameId,
+  type GameState,
+  type ModId,
+  type PlayerId,
+  type RoleId,
+} from './types.js';
+
+const gameIdSchema = z.string().transform((s) => s as GameId);
+const playerIdSchema = z.string().transform((s) => s as PlayerId);
+const factionIdSchema = z.string().transform((s) => s as FactionId);
+const roleIdSchema = z.string().transform((s) => s as RoleId);
+const modIdSchema = z.string().transform((s) => s as ModId);
+const jsonPrimitiveSchema = z.union([z.string(), z.number(), z.boolean(), z.null()]);
+const jsonRecordSchema = z.record(
+  z.string(),
+  z.union([jsonPrimitiveSchema, z.array(jsonPrimitiveSchema)]),
+);
+
+const voteSchema = z.object({
+  voterId: playerIdSchema,
+  targetId: z.union([z.literal('NO_LYNCH'), playerIdSchema]),
+  timestampMs: z.number(),
+});
+
+const playerStateSchema = z.object({
+  id: playerIdSchema,
+  name: z.string(),
+  alive: z.boolean(),
+  deathReason: z.string().exactOptional(),
+  factionId: factionIdSchema,
+  roleId: roleIdSchema,
+  modIds: z.array(modIdSchema),
+  confirmed: z.boolean(),
+  state: jsonRecordSchema,
+});
+
+const nightActionSchema = z.object({
+  actorId: playerIdSchema,
+  actionType: z.string(),
+  targetIds: z.array(playerIdSchema),
+  tags: z.array(z.enum(['redirect', 'unblockable'])).exactOptional(),
+});
+
+const killIntentSchema = z.object({
+  id: z.string(),
+  targetId: playerIdSchema,
+  sourceId: playerIdSchema.exactOptional(),
+  kind: z.enum(['kill', 'lynch', 'bomb']),
+  unstoppable: z.boolean().exactOptional(),
+  bulletproofable: z.boolean().exactOptional(),
+  protectable: z.boolean().exactOptional(),
+  delayDays: z.number().exactOptional(),
+  reason: z.string(),
+});
+
+export const gameStateSchema = z.object({
+  id: gameIdSchema,
+  phase: z.enum(PHASES),
+  day: z.number(),
+  hostId: playerIdSchema.exactOptional(),
+  players: z.array(playerStateSchema),
+  votes: z.array(voteSchema),
+  voteHistory: z.array(
+    z.object({
+      day: z.number(),
+      votes: z.array(voteSchema),
+    }),
+  ),
+  nightActions: z.array(nightActionSchema),
+  pendingKills: z.array(killIntentSchema),
+  winners: z.array(playerIdSchema).exactOptional(),
+  winningFactionIds: z.array(factionIdSchema).exactOptional(),
+}) satisfies z.ZodType<GameState>;

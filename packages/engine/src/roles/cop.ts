@@ -54,3 +54,39 @@ export const copRole: RoleDefinition = {
   id: 'cop' as RoleId,
   components: copComponents,
 };
+
+export const insaneCopRole: RoleDefinition = {
+  id: 'insane-cop' as RoleId,
+  components: [
+    ...copComponents,
+    () => ({
+      id: 'insane-cop',
+      trueName: 'Insane Cop',
+      innocenceModifier: (innocent: boolean) => !innocent,
+    }),
+  ],
+};
+
+export const naiveCopRole: RoleDefinition = {
+  id: 'naive-cop' as RoleId,
+  components: [
+    ...copComponents,
+    () => ({
+      id: 'naive-cop',
+      trueName: 'Naive Cop',
+      innocenceModifier: () => true,
+    }),
+  ],
+};
+
+export const paranoidCopRole: RoleDefinition = {
+  id: 'paranoid-cop' as RoleId,
+  components: [
+    ...copComponents,
+    () => ({
+      id: 'paranoid-cop',
+      trueName: 'Paranoid Cop',
+      innocenceModifier: () => false,
+    }),
+  ],
+};

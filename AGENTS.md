@@ -14,7 +14,7 @@
 
 - `packages/utils` (`@mafiabot/utils`) — Zero-dependency generic TypeScript utilities (`Brand`, `Prettify`, `isObj`, `hasProp`).
 - `packages/telemetry` (`@mafiabot/telemetry`) — Vendor-agnostic observability interfaces (`Logger`, `ErrorReporter`, `MetricsRecorder`) and portable adapters (e.g., Sentry). Zero Cloudflare or chat-platform dependencies.
-- `packages/engine` (`@mafiabot/engine`) — Pure TypeScript game engine. Zero Cloudflare, telemetry, or chat-platform dependencies.
+- `packages/engine` (`@mafiabot/engine`) — Pure TypeScript game engine. Cross-platform utility dependencies (e.g., `zod`) are allowed; zero Cloudflare, UI/framework, telemetry, or chat-platform dependencies.
 - `packages/platform-core` (`@mafiabot/platform-core`) — Platform-agnostic chat adapter interfaces. Zero platform SDKs or Cloudflare dependencies.
 - `packages/platform-discord` (`@mafiabot/platform-discord`) — Discord adapter implementing `@mafiabot/platform-core`.
 - `apps/worker` (`@mafiabot/worker`) — Single Cloudflare Worker + SQLite-backed Durable Objects (`wrangler.jsonc`) wiring adapters, telemetry, and engine.
@@ -25,7 +25,7 @@
 - Affected packages only: `pnpm check:affected`
 - Filtered package check: `pnpm check --filter=<pkg-name>` (e.g. `pnpm check --filter=@mafiabot/engine`)
 - Auto-fix formatting & lint: `pnpm lint:fix && pnpm format`
-- **Shell / Sandbox notes:** Non-interactive shells may not have NVM in `PATH`; if `node`/`pnpm` is missing, prepend `$HOME/.nvm/versions/node/<version>/bin` rather than skipping checks. `apps/worker` tests run `workerd`/Miniflare (requires loopback sockets outside sandbox); pure TS packages run sandboxed.
+- **Shell / Sandbox notes:** Non-interactive shells may not have NVM in `PATH`; if `node`/`pnpm` is missing, prepend `$HOME/.nvm/versions/node/<version>/bin` rather than skipping checks. `packageManager` pins `pnpm@12.23.0` (managed under `~/Library/pnpm/.tools/`, outside the sandbox), so `pnpm` commands that trigger version switching or `pnpm install` may need to run outside the sandbox. Dependency installs enforce `pnpm-workspace.yaml` supply-chain rules (`minimumReleaseAgeExclude` / `allowBuilds`)—check existing keys before editing. `apps/worker` tests run `workerd`/Miniflare (requires loopback sockets outside sandbox); pure TS packages run sandboxed.
 
 ## Workflow
 

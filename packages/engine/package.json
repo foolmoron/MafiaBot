@@ -7,7 +7,8 @@
     ".": "./src/index.ts"
   },
   "dependencies": {
-    "@mafiabot/utils": "workspace:*"
+    "@mafiabot/utils": "workspace:*",
+    "zod": "catalog:"
   },
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
