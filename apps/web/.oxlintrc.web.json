@@ -12,5 +12,30 @@
     "better-tailwindcss/no-deprecated-classes": "error",
     "better-tailwindcss/no-duplicate-classes": "error",
     "better-tailwindcss/no-conflicting-classes": "error"
-  }
+  },
+  "overrides": [
+    {
+      "files": ["src/**/*.ts", "src/**/*.tsx"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": [
+                  "@cloudflare/*",
+                  "cloudflare:*",
+                  "@mafiabot/worker",
+                  "@mafiabot/platform-discord",
+                  "discord*",
+                  "node:*"
+                ],
+                "message": "@mafiabot/web browser code must not import Cloudflare, Worker, Discord, or Node modules."
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
 }

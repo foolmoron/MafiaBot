@@ -62,19 +62,10 @@ app.post('/interactions/discord', async (c) => {
     const stub = c.env.GAME_ROOM.get(id);
     const result = await stub.dispatchInput(event);
     return {
-      reply: result.handled
-        ? `Processed ${event.type}`
-        : `Command ${event.type} is not yet implemented`,
-      ephemeral: true,
+      reply: result.reply ?? `Processed ${event.type}`,
+      ephemeral: result.ephemeral ?? true,
     };
   });
-});
-
-app.get('/rooms/:roomId/state', async (c) => {
-  const id = c.env.GAME_ROOM.idFromName(c.req.param('roomId'));
-  const stub = c.env.GAME_ROOM.get(id);
-  const state = await stub.getState();
-  return c.json(state);
 });
 
 export default app;

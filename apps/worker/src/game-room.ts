@@ -1,47 +1,60 @@
 import { DurableObject } from 'cloudflare:workers';
 import {
+  buildDefaultAssignments,
+  buildPlayerListBlocks,
+  buildVoteTallyBlocks,
   createGameRoom,
   defaultRegistry,
   gameStateSchema,
+  mainChannelId as engineMainChannelId,
   reduce,
-  type ChannelId,
+  resolvePlayerRole,
   type EngineEvent,
-  type FactionId,
   type GameEffect,
   type GameState,
-  type MessageBlock,
   type PlayerId,
-  type RoleAssignment,
-  type RoleId,
 } from '@mafiabot/engine';
-import type { InputEvent } from '@mafiabot/platform-core';
-import { hasProp, isObj } from '@mafiabot/utils';
-import { z } from 'zod';
-import { parseSlashCommand } from './command-parser.js';
 import {
   CHANNEL_KINDS,
   SENDER_KINDS,
+  channelPermissionsSchema,
   clientMessageSchema,
+  createPlainTextRenderer,
+  parseSlashCommand,
+  renderBlockSchema,
+  type BlockRenderer,
   type ChannelKind,
+  type ChannelPermissions,
+  type ChannelService,
   type ChannelView,
   type ChatMessageView,
-  type ClientCommand,
+  type InputCommand,
+  type InputDispatchResult,
+  type InputEvent,
+  type PlatformChannelId,
+  type PlatformUserId,
   type PublicGameView,
+  type RenderBlock,
+  type RenderedMessage,
   type SelfPlayerView,
   type SenderKind,
   type ServerMessage,
-} from './ws-protocol.js';
+} from '@mafiabot/platform-core';
+import { createDiscordChannelService, createDiscordRenderer } from '@mafiabot/platform-discord';
+import { isObj } from '@mafiabot/utils';
+import { z } from 'zod';
 
 const stateRowSchema = z.object({
   state: z.string(),
 });
 
-const channelPermissionSchema = z.object({
-  read: z.boolean().optional(),
-  write: z.boolean().optional(),
+const sessionRowSchema = z.object({
+  player_id: z.string(),
 });
 
-type ChannelPermission = z.infer<typeof channelPermissionSchema>;
+const channelMappingRowSchema = z.object({
+  platform_id: z.string(),
+});
 
 const channelRowSchema = z.object({
   id: z.string(),
@@ -68,6 +81,8 @@ const sessionAttachmentSchema = z.object({
   roomId: z.string(),
 });
 
+const renderBlocksArraySchema = z.array(renderBlockSchema);
+
 type SessionAttachment = z.infer<typeof sessionAttachmentSchema>;
 
 interface StoredChannel {
@@ -75,110 +90,31 @@ interface StoredChannel {
   readonly kind: ChannelKind;
   readonly name: string;
   readonly members: string[];
-  readonly permissions: Record<string, ChannelPermission>;
+  readonly permissions: Record<string, ChannelPermissions>;
 }
 
 const MAIN_CHANNEL_ID = 'main';
 const BOT_SENDER_ID = 'mafiabot';
 const BOT_SENDER_NAME = 'MafiaBot';
 
-function dmChannelId(playerId: string): string {
+const HELP_TEXT =
+  'Commands: /join, /leave, /start, /confirm, /vote <player>, /unvote, /nolynch, /action <player>, /cancel, /none, /players, /votes, /role, /help';
+
+function wsDmChannelId(playerId: string): string {
   return `dm:${playerId}`;
 }
 
-function renderInlineToText(
-  inline: Extract<MessageBlock, { type: 'paragraph' }>['inlines'][number],
-  lineBreak: string,
-): string {
-  switch (inline.type) {
-    case 'text':
-    case 'bold':
-    case 'italic':
-    case 'code':
-      return inline.text;
-    case 'mention':
-      return `@${inline.playerId}`;
-    case 'lineBreak':
-      return lineBreak;
-    default: {
-      const _: never = inline;
-      return _;
-    }
+function extractDmPlayerId(logicalId: string, gameId: string): string | null {
+  const prefix = `game:${gameId}:dm:`;
+  if (logicalId.startsWith(prefix)) {
+    const id = logicalId.slice(prefix.length);
+    return id.length > 0 ? id : null;
   }
-}
-
-function renderBlocksToText(blocks: readonly MessageBlock[]): string {
-  const lines: string[] = [];
-  for (const block of blocks) {
-    switch (block.type) {
-      case 'heading':
-        lines.push(block.text);
-        break;
-      case 'paragraph':
-        lines.push(block.inlines.map((inline) => renderInlineToText(inline, '\n')).join(''));
-        break;
-      case 'list':
-        for (const item of block.items) {
-          lines.push(`• ${item.map((inline) => renderInlineToText(inline, ' ')).join('')}`);
-        }
-        break;
-      case 'divider':
-        lines.push('---');
-        break;
-    }
+  if (logicalId.startsWith('dm:')) {
+    const id = logicalId.slice(3);
+    return id.length > 0 ? id : null;
   }
-  return lines.join('\n').trim() || '(announcement)';
-}
-
-function buildDefaultAssignments(state: GameState): readonly RoleAssignment[] {
-  const players = [...state.players];
-  for (let i = players.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    const tmp = players[i];
-    const swap = players[j];
-    if (tmp && swap) {
-      players[i] = swap;
-      players[j] = tmp;
-    }
-  }
-
-  const mafiaCount = players.length >= 6 ? 2 : 1;
-  const assignments: RoleAssignment[] = [];
-
-  for (let i = 0; i < players.length; i++) {
-    const player = players[i];
-    if (!player) {
-      continue;
-    }
-
-    if (i < mafiaCount) {
-      assignments.push({
-        playerId: player.id,
-        factionId: 'mafia' as FactionId,
-        roleId: 'mafioso' as RoleId,
-      });
-    } else if (i === mafiaCount && players.length >= 4) {
-      assignments.push({
-        playerId: player.id,
-        factionId: 'town' as FactionId,
-        roleId: 'doctor' as RoleId,
-      });
-    } else if (i === mafiaCount + 1 && players.length >= 5) {
-      assignments.push({
-        playerId: player.id,
-        factionId: 'town' as FactionId,
-        roleId: 'cop' as RoleId,
-      });
-    } else {
-      assignments.push({
-        playerId: player.id,
-        factionId: 'town' as FactionId,
-        roleId: 'villager' as RoleId,
-      });
-    }
-  }
-
-  return assignments;
+  return null;
 }
 
 export class GameRoom extends DurableObject {
@@ -188,6 +124,14 @@ export class GameRoom extends DurableObject {
       CREATE TABLE IF NOT EXISTS room_state (
         id INTEGER PRIMARY KEY CHECK (id = 1),
         state TEXT NOT NULL
+      );
+      CREATE TABLE IF NOT EXISTS room_sessions (
+        token TEXT PRIMARY KEY,
+        player_id TEXT NOT NULL UNIQUE
+      );
+      CREATE TABLE IF NOT EXISTS channel_mappings (
+        logical_id TEXT PRIMARY KEY,
+        platform_id TEXT NOT NULL
       );
       CREATE TABLE IF NOT EXISTS room_channels (
         id TEXT PRIMARY KEY,
@@ -235,7 +179,7 @@ export class GameRoom extends DurableObject {
     return new Response(null, { status: 101, webSocket: client });
   }
 
-  override webSocketMessage(ws: WebSocket, rawMessage: string | ArrayBuffer): void {
+  override async webSocketMessage(ws: WebSocket, rawMessage: string | ArrayBuffer): Promise<void> {
     const text = typeof rawMessage === 'string' ? rawMessage : new TextDecoder().decode(rawMessage);
 
     let parsedJson: unknown;
@@ -269,13 +213,14 @@ export class GameRoom extends DurableObject {
     const currentAttachment = this.getAttachment(ws);
 
     if (msg.type === 'auth') {
+      const publicPlayerId = this.resolveOrCreatePlayerId(msg.token);
       const nextAttachment: SessionAttachment = {
-        playerId: msg.token,
+        playerId: publicPlayerId,
         name: msg.name,
         roomId: currentAttachment?.roomId ?? this.ctx.id.toString(),
       };
       ws.serializeAttachment(nextAttachment);
-      this.ensureDmChannel(msg.token);
+      this.ensureDmChannel(publicPlayerId);
       this.sendSnapshot(ws, nextAttachment);
       this.broadcastStateToAll();
       return;
@@ -291,11 +236,16 @@ export class GameRoom extends DurableObject {
     }
 
     if (msg.type === 'chat.send') {
-      this.handleChatSend(ws, currentAttachment, msg.channelId, msg.text);
+      await this.handleChatSend(ws, currentAttachment, msg.channelId, msg.text);
       return;
     }
 
-    this.handleClientCommand(ws, currentAttachment, msg.channelId ?? MAIN_CHANNEL_ID, msg.command);
+    await this.handleWsCommand(
+      ws,
+      currentAttachment,
+      msg.channelId ?? MAIN_CHANNEL_ID,
+      msg.command,
+    );
   }
 
   override webSocketClose(ws: WebSocket): void {
@@ -355,44 +305,54 @@ export class GameRoom extends DurableObject {
     return stateResult.data;
   }
 
-  dispatchInput(input: InputEvent): {
-    handled: boolean;
-    state: GameState;
-    effects: readonly GameEffect[];
-  } {
+  async dispatchInput(input: InputEvent): Promise<{
+    readonly handled: boolean;
+    readonly reply?: string;
+    readonly ephemeral?: boolean;
+    readonly state: GameState;
+    readonly effects: readonly GameEffect[];
+  }> {
     const current = this.getState();
-    const engineEvent = toEngineEvent(input);
-    if (!engineEvent) {
-      return { handled: false, state: current, effects: [] };
+
+    if (input.platform === 'discord') {
+      const logicalMain = engineMainChannelId(current.id);
+      if (!this.getChannelMapping(logicalMain)) {
+        this.setChannelMapping(logicalMain, input.channelId);
+      }
     }
 
-    const result = this.applyEngineEvent(current, engineEvent);
-    return { handled: true, ...result };
+    const renderer =
+      input.platform === 'discord' ? createDiscordRenderer() : this.createWsRenderer(current);
+
+    const channelService =
+      input.platform === 'discord'
+        ? this.env.DISCORD_BOT_TOKEN
+          ? createDiscordChannelService({
+              botToken: this.env.DISCORD_BOT_TOKEN,
+              ...(input.contextId ? { guildId: input.contextId } : {}),
+            })
+          : null
+        : this.createWsChannelService(current.id);
+
+    return this.executeCommand(input, current, renderer, channelService);
   }
 
-  private applyEngineEvent(
-    current: GameState,
-    engineEvent: EngineEvent,
-  ): { state: GameState; effects: readonly GameEffect[] } {
-    const result = reduce(current, engineEvent, defaultRegistry, {
-      nextRandomInt: (max) => Math.floor(Math.random() * max),
-    });
-
-    this.ctx.storage.sql.exec(
-      'UPDATE room_state SET state = ? WHERE id = 1',
-      JSON.stringify(result.state),
-    );
-
-    this.applyEffects(result.effects);
-    return result;
-  }
-
-  private handleChatSend(
+  private async handleChatSend(
     ws: WebSocket,
     session: SessionAttachment,
     channelId: string,
     text: string,
-  ): void {
+  ): Promise<void> {
+    const channel = this.getChannel(channelId);
+    if (!channel || !this.canReadChannel(channel, session.playerId)) {
+      this.sendToSocket(ws, {
+        type: 'error',
+        code: 'CHANNEL_FORBIDDEN',
+        message: 'You do not have access to this channel.',
+      });
+      return;
+    }
+
     const state = this.getState();
     const parsedCmd = parseSlashCommand(text, state.players);
 
@@ -402,17 +362,7 @@ export class GameRoom extends DurableObject {
     }
 
     if (parsedCmd.kind === 'command') {
-      this.handleClientCommand(ws, session, channelId, parsedCmd.command);
-      return;
-    }
-
-    const channel = this.getChannel(channelId);
-    if (!channel || !this.canReadChannel(channel, session.playerId)) {
-      this.sendToSocket(ws, {
-        type: 'error',
-        code: 'CHANNEL_FORBIDDEN',
-        message: 'You do not have access to this channel.',
-      });
+      await this.handleWsCommand(ws, session, channelId, parsedCmd.command);
       return;
     }
 
@@ -435,100 +385,203 @@ export class GameRoom extends DurableObject {
     this.broadcastMessage(channel, message);
   }
 
-  private handleClientCommand(
+  private async handleWsCommand(
     ws: WebSocket,
     session: SessionAttachment,
     channelId: string,
-    command: ClientCommand,
-  ): void {
-    const now = Date.now();
-    const state = this.getState();
-    const playerId = session.playerId as PlayerId;
+    command: InputCommand,
+  ): Promise<void> {
+    const requestedChannel = this.getChannel(channelId);
+    if (!requestedChannel || !this.canReadChannel(requestedChannel, session.playerId)) {
+      this.sendToSocket(ws, {
+        type: 'error',
+        code: 'CHANNEL_FORBIDDEN',
+        message: 'You do not have access to this channel.',
+      });
+      return;
+    }
 
-    switch (command.type) {
-      case 'info.help': {
-        this.sendBotReply(
-          session.playerId,
-          channelId,
-          'Commands: /join, /leave, /start, /confirm, /vote <player>, /unvote, /nolynch, /action <player>, /cancel, /none, /players, /votes, /role, /help',
-        );
-        return;
+    const input: InputEvent = {
+      ...command,
+      platform: 'ws',
+      channelId,
+      userId: session.playerId,
+      userName: session.name,
+      timestampMs: Date.now(),
+    };
+
+    const current = this.getState();
+    const renderer = this.createWsRenderer(current);
+    const channelService = this.createWsChannelService(current.id);
+    const result = await this.executeCommand(input, current, renderer, channelService);
+
+    if (result.reply) {
+      const targetChannel =
+        command.type === 'info.role' ||
+        command.type === 'night.action' ||
+        command.type === 'night.cancel' ||
+        command.type === 'night.none'
+          ? wsDmChannelId(session.playerId)
+          : channelId;
+
+      if (result.ephemeral === false) {
+        this.broadcastSystemMessage(MAIN_CHANNEL_ID, result.reply);
+      } else {
+        this.sendBotReply(session.playerId, targetChannel, result.reply);
       }
+    }
+
+    this.broadcastStateToAll();
+  }
+
+  private async executeCommand(
+    input: InputEvent,
+    current: GameState,
+    renderer: BlockRenderer,
+    channelService: ChannelService | null,
+  ): Promise<
+    InputDispatchResult & {
+      readonly handled: boolean;
+      readonly state: GameState;
+      readonly effects: readonly GameEffect[];
+    }
+  > {
+    switch (input.type) {
+      case 'game.create':
+        return {
+          handled: true,
+          reply:
+            current.phase === 'lobby'
+              ? 'Game lobby is ready. Players can use /join to enter.'
+              : `A game is already in progress (phase: ${current.phase}).`,
+          ephemeral: false,
+          state: current,
+          effects: [],
+        };
+
+      case 'info.help':
+        return {
+          handled: true,
+          reply: HELP_TEXT,
+          ephemeral: true,
+          state: current,
+          effects: [],
+        };
+
       case 'info.players': {
-        if (state.players.length === 0) {
-          this.sendBotReply(session.playerId, channelId, 'No players have joined the game yet.');
-          return;
+        if (current.players.length === 0) {
+          return {
+            handled: true,
+            reply: 'No players have joined the game yet.',
+            ephemeral: true,
+            state: current,
+            effects: [],
+          };
         }
-        const list = state.players
-          .map((p) => `${p.name} (${p.alive ? 'alive' : 'dead'})`)
-          .join(', ');
-        this.sendBotReply(session.playerId, channelId, `Players: ${list}`);
-        return;
+        const blocks = buildPlayerListBlocks(current.players, current.phase === 'game-over');
+        return {
+          handled: true,
+          reply: renderer.render(blocks).content,
+          ephemeral: true,
+          state: current,
+          effects: [],
+        };
       }
+
       case 'info.votes': {
-        if (state.votes.length === 0) {
-          this.sendBotReply(session.playerId, channelId, 'No votes cast yet.');
-          return;
+        if (current.votes.length === 0) {
+          return {
+            handled: true,
+            reply: 'No votes cast yet.',
+            ephemeral: true,
+            state: current,
+            effects: [],
+          };
         }
-        const summary = state.votes
-          .map((v) => {
-            const voter = state.players.find((p) => p.id === v.voterId)?.name ?? v.voterId;
-            const target =
-              v.targetId === 'NO_LYNCH'
-                ? 'No Lynch'
-                : (state.players.find((p) => p.id === v.targetId)?.name ?? v.targetId);
-            return `${voter} → ${target}`;
-          })
-          .join(' | ');
-        this.sendBotReply(session.playerId, channelId, `Votes: ${summary}`);
-        return;
+        const blocks = buildVoteTallyBlocks(current.votes, current.players);
+        return {
+          handled: true,
+          reply: renderer.render(blocks).content,
+          ephemeral: true,
+          state: current,
+          effects: [],
+        };
       }
+
       case 'info.role': {
-        const player = state.players.find((p) => p.id === playerId);
-        const dmId = dmChannelId(session.playerId);
+        const player = current.players.find((p) => p.id === input.userId);
         if (!player) {
-          this.sendBotReply(session.playerId, dmId, 'You are not in the game yet. Type /join.');
-          return;
+          return {
+            handled: true,
+            reply: 'You are not in the game yet. Type /join.',
+            ephemeral: true,
+            state: current,
+            effects: [],
+          };
         }
-        if (state.phase === 'lobby') {
-          this.sendBotReply(
-            session.playerId,
-            dmId,
-            'Roles have not been assigned yet. Wait for /start.',
-          );
-          return;
+        if (current.phase === 'lobby') {
+          return {
+            handled: true,
+            reply: 'Roles have not been assigned yet. Wait for /start.',
+            ephemeral: true,
+            state: current,
+            effects: [],
+          };
         }
-        this.sendBotReply(
-          session.playerId,
-          dmId,
-          `Your role: ${player.roleId} (Faction: ${player.factionId})`,
-        );
-        return;
+        const resolvedRole = resolvePlayerRole(player, defaultRegistry);
+        const factionDef = defaultRegistry.factions[player.factionId];
+        return {
+          handled: true,
+          reply: `Your role: ${resolvedRole.name} (${factionDef?.name ?? player.factionId})`,
+          ephemeral: true,
+          state: current,
+          effects: [],
+        };
       }
+
       case 'game.start': {
-        if (state.phase !== 'lobby') {
-          this.sendBotReply(session.playerId, channelId, 'Game has already started.');
-          return;
+        if (current.phase !== 'lobby') {
+          return {
+            handled: true,
+            reply: 'Game has already started.',
+            ephemeral: true,
+            state: current,
+            effects: [],
+          };
         }
-        if (state.players.length < 2) {
-          this.sendBotReply(
-            session.playerId,
-            channelId,
-            'Need at least 2 players to start. Have players type /join first.',
-          );
-          return;
+        if (current.players.length < 2) {
+          return {
+            handled: true,
+            reply: 'Need at least 2 players to start. Have players type /join first.',
+            ephemeral: true,
+            state: current,
+            effects: [],
+          };
         }
-        const assignments = buildDefaultAssignments(state);
-        const result = this.applyEngineEvent(state, {
-          type: 'game.start',
-          assignments,
-          requireConfirm: false,
-          timestampMs: now,
+        const assignments = buildDefaultAssignments(current.players, {
+          nextRandomInt: (max) => Math.floor(Math.random() * max),
         });
-        this.notifyAssignedRoles(result.state);
-        this.broadcastStateToAll();
-        return;
+        const result = await this.applyEngineEvent(
+          current,
+          {
+            type: 'game.start',
+            assignments,
+            requireConfirm: false,
+            timestampMs: input.timestampMs,
+          },
+          input.platform,
+          channelService,
+          input.contextId,
+        );
+        return {
+          handled: true,
+          reply: `Game started! Phase: ${result.state.phase} (Day ${result.state.day}). Check your MafiaBot DM for your role.`,
+          ephemeral: false,
+          state: result.state,
+          effects: result.effects,
+        };
       }
+
       case 'player.join':
       case 'player.leave':
       case 'player.confirm':
@@ -538,128 +591,325 @@ export class GameRoom extends DurableObject {
       case 'night.action':
       case 'night.cancel':
       case 'night.none': {
-        const engineEvent = clientCommandToEngineEvent(command, playerId, session.name, now);
+        const engineEvent = toEngineEvent(input);
         if (!engineEvent) {
-          this.sendToSocket(ws, {
-            type: 'error',
-            code: 'UNSUPPORTED_COMMAND',
-            message: 'Unsupported command',
-          });
-          return;
+          return { handled: false, state: current, effects: [] };
         }
-        this.applyEngineEvent(state, engineEvent);
-        if (command.type === 'player.join') {
-          this.broadcastSystemMessage(MAIN_CHANNEL_ID, `${session.name} joined the game.`);
-        } else if (command.type === 'player.leave') {
-          this.broadcastSystemMessage(MAIN_CHANNEL_ID, `${session.name} left the game.`);
-        } else if (command.type === 'vote.cast') {
-          const targetName =
-            state.players.find((p) => p.id === command.targetId)?.name ?? command.targetId;
-          this.broadcastSystemMessage(MAIN_CHANNEL_ID, `${session.name} voted for ${targetName}.`);
-        } else if (command.type === 'vote.remove') {
-          this.broadcastSystemMessage(MAIN_CHANNEL_ID, `${session.name} removed their vote.`);
-        } else if (command.type === 'vote.noLynch') {
-          this.broadcastSystemMessage(MAIN_CHANNEL_ID, `${session.name} voted for No Lynch.`);
-        } else if (command.type === 'night.action') {
-          this.sendBotReply(
-            session.playerId,
-            dmChannelId(session.playerId),
-            'Night action recorded.',
-          );
-        } else if (command.type === 'night.cancel') {
-          this.sendBotReply(
-            session.playerId,
-            dmChannelId(session.playerId),
-            'Night action cancelled.',
-          );
-        } else if (command.type === 'night.none') {
-          this.sendBotReply(
-            session.playerId,
-            dmChannelId(session.playerId),
-            'Chose no night action.',
-          );
+        const result = await this.applyEngineEvent(
+          current,
+          engineEvent,
+          input.platform,
+          channelService,
+          input.contextId,
+        );
+        if (result.state === current && result.effects.length === 0) {
+          return {
+            handled: true,
+            reply: `Command ${input.type} had no effect in the current phase (${current.phase}).`,
+            ephemeral: true,
+            state: result.state,
+            effects: result.effects,
+          };
         }
-        this.broadcastStateToAll();
+        const feedback = buildCommandFeedback(input, current);
+        return {
+          handled: true,
+          ...feedback,
+          state: result.state,
+          effects: result.effects,
+        };
       }
     }
   }
 
-  private notifyAssignedRoles(state: GameState): void {
-    for (const player of state.players) {
-      const dmId = dmChannelId(player.id);
-      this.ensureDmChannel(player.id);
-      this.sendBotReply(
-        player.id,
-        dmId,
-        `Game started! You are ${player.roleId} (${player.factionId}). Use /action <player> here at night.`,
+  private async applyEngineEvent(
+    current: GameState,
+    engineEvent: EngineEvent,
+    platform: InputEvent['platform'],
+    channelService: ChannelService | null,
+    contextId?: string,
+  ): Promise<{ state: GameState; effects: readonly GameEffect[] }> {
+    const result = reduce(current, engineEvent, defaultRegistry, {
+      nextRandomInt: (max) => Math.floor(Math.random() * max),
+    });
+
+    this.ctx.storage.sql.exec(
+      'UPDATE room_state SET state = ? WHERE id = 1',
+      JSON.stringify(result.state),
+    );
+
+    if (channelService) {
+      const renderer =
+        platform === 'discord' ? createDiscordRenderer() : this.createWsRenderer(result.state);
+      await this.executeEffects(
+        result.effects,
+        result.state,
+        platform,
+        channelService,
+        renderer,
+        contextId,
       );
     }
-    this.broadcastSystemMessage(
-      MAIN_CHANNEL_ID,
-      `Game started! Phase: ${state.phase} (Day ${state.day}). Check your MafiaBot DM for your role.`,
+
+    return result;
+  }
+
+  private async executeEffects(
+    effects: readonly GameEffect[],
+    state: GameState,
+    platform: InputEvent['platform'],
+    channelService: ChannelService,
+    renderer: BlockRenderer,
+    contextId?: string,
+  ): Promise<void> {
+    const resolveTargetChannel = async (logicalId: string): Promise<PlatformChannelId | null> => {
+      if (platform !== 'discord') {
+        return this.resolveWsChannelId(logicalId, state.id);
+      }
+
+      const mapped = this.getChannelMapping(logicalId);
+      if (mapped) {
+        return mapped;
+      }
+
+      const dmUserId = extractDmPlayerId(logicalId, state.id);
+      if (dmUserId) {
+        const created = await channelService.createChannel({
+          logicalId: dmUserId,
+          kind: 'dm',
+          name: BOT_SENDER_NAME,
+        });
+        this.setChannelMapping(logicalId, created);
+        return created;
+      }
+
+      return null;
+    };
+
+    for (const effect of effects) {
+      try {
+        switch (effect.type) {
+          case 'channel.create': {
+            if (platform === 'discord') {
+              const existing = this.getChannelMapping(effect.channelId);
+              if (!existing) {
+                const logicalId =
+                  effect.kind === 'dm'
+                    ? (extractDmPlayerId(effect.channelId, state.id) ?? effect.channelId)
+                    : effect.channelId;
+                const created = await channelService.createChannel({
+                  logicalId,
+                  kind: effect.kind,
+                  name: effect.name,
+                  ...(contextId ? { parentContextId: contextId } : {}),
+                });
+                this.setChannelMapping(effect.channelId, created);
+              }
+            } else {
+              await channelService.createChannel({
+                logicalId: effect.channelId,
+                kind: effect.kind,
+                name: effect.name,
+              });
+            }
+            break;
+          }
+          case 'channel.addMember': {
+            const targetId = await resolveTargetChannel(effect.channelId);
+            if (targetId) {
+              await channelService.addMember(targetId, effect.playerId);
+            }
+            break;
+          }
+          case 'channel.removeMember': {
+            const targetId = await resolveTargetChannel(effect.channelId);
+            if (targetId) {
+              await channelService.removeMember(targetId, effect.playerId);
+            }
+            break;
+          }
+          case 'channel.setPermission': {
+            const targetId = await resolveTargetChannel(effect.channelId);
+            if (targetId) {
+              await channelService.setPermission(targetId, effect.playerId, {
+                ...(effect.read !== undefined ? { read: effect.read } : {}),
+                ...(effect.write !== undefined ? { write: effect.write } : {}),
+              });
+            }
+            break;
+          }
+          case 'channel.removePermission': {
+            const targetId = await resolveTargetChannel(effect.channelId);
+            if (targetId) {
+              await channelService.removePermission(targetId, effect.playerId);
+            }
+            break;
+          }
+          case 'message.send': {
+            const targetId = await resolveTargetChannel(effect.channelId);
+            if (targetId) {
+              const rendered = renderer.render(effect.blocks);
+              await channelService.sendMessage(targetId, rendered);
+            }
+            break;
+          }
+          case 'timer.set':
+          case 'game.ended':
+            break;
+        }
+      } catch (error) {
+        console.error(`Failed to execute ${effect.type} effect on ${platform}`, error);
+      }
+    }
+  }
+
+  private createWsRenderer(state: GameState): BlockRenderer {
+    const names = new Map(state.players.map((p) => [p.id as string, p.name]));
+    return createPlainTextRenderer((playerId) => names.get(playerId) ?? playerId);
+  }
+
+  private resolveWsChannelId(logicalId: string, gameId: string): string {
+    if (logicalId === engineMainChannelId(gameId as GameState['id'])) {
+      return MAIN_CHANNEL_ID;
+    }
+    const dmUserId = extractDmPlayerId(logicalId, gameId);
+    if (dmUserId) {
+      this.ensureDmChannel(dmUserId);
+      return wsDmChannelId(dmUserId);
+    }
+    return logicalId;
+  }
+
+  private createWsChannelService(gameId: string): ChannelService {
+    return {
+      createChannel: (spec) => {
+        const physicalId = this.resolveWsChannelId(spec.logicalId, gameId);
+        if (physicalId === MAIN_CHANNEL_ID) {
+          this.ensureChannel(MAIN_CHANNEL_ID, 'main', 'Town');
+        } else if (spec.kind === 'dm') {
+          const dmUserId = extractDmPlayerId(spec.logicalId, gameId);
+          if (dmUserId) {
+            this.ensureDmChannel(dmUserId);
+          } else {
+            this.ensureChannel(physicalId, 'dm', spec.name);
+          }
+        } else {
+          this.ensureChannel(physicalId, spec.kind, spec.name);
+        }
+        return Promise.resolve(physicalId);
+      },
+
+      addMember: (channelId: PlatformChannelId, userId: PlatformUserId) => {
+        this.updateChannel(channelId, (ch) => {
+          if (!ch.members.includes(userId)) {
+            ch.members.push(userId);
+          }
+        });
+        return Promise.resolve();
+      },
+
+      removeMember: (channelId: PlatformChannelId, userId: PlatformUserId) => {
+        this.updateChannel(channelId, (ch) => {
+          const idx = ch.members.indexOf(userId);
+          if (idx >= 0) {
+            ch.members.splice(idx, 1);
+          }
+        });
+        return Promise.resolve();
+      },
+
+      setPermission: (
+        channelId: PlatformChannelId,
+        userId: PlatformUserId,
+        permissions: ChannelPermissions,
+      ) => {
+        this.updateChannel(channelId, (ch) => {
+          const existing = ch.permissions[userId] ?? {};
+          ch.permissions[userId] = {
+            ...(permissions.read !== undefined
+              ? { read: permissions.read }
+              : existing.read !== undefined
+                ? { read: existing.read }
+                : {}),
+            ...(permissions.write !== undefined
+              ? { write: permissions.write }
+              : existing.write !== undefined
+                ? { write: existing.write }
+                : {}),
+          };
+        });
+        return Promise.resolve();
+      },
+
+      removePermission: (channelId: PlatformChannelId, userId: PlatformUserId) => {
+        this.updateChannel(channelId, (ch) => {
+          delete ch.permissions[userId];
+        });
+        return Promise.resolve();
+      },
+
+      sendMessage: (channelId: PlatformChannelId, payload: RenderedMessage) => {
+        const channel = this.getChannel(channelId);
+        if (!channel) {
+          return Promise.resolve();
+        }
+        const message = this.persistMessage({
+          channelId,
+          senderId: BOT_SENDER_ID,
+          senderName: BOT_SENDER_NAME,
+          senderKind: 'bot',
+          text: payload.content,
+          ...(payload.blocks ? { blocks: payload.blocks } : {}),
+        });
+        this.broadcastMessage(channel, message);
+        return Promise.resolve();
+      },
+    };
+  }
+
+  private resolveOrCreatePlayerId(token: string): string {
+    const rows = this.ctx.storage.sql
+      .exec('SELECT player_id FROM room_sessions WHERE token = ?', token)
+      .toArray();
+    const row: unknown = rows[0];
+    if (row !== undefined) {
+      const parsed = sessionRowSchema.safeParse(row);
+      if (parsed.success) {
+        return parsed.data.player_id;
+      }
+    }
+
+    const playerId = `p_${crypto.randomUUID().replaceAll('-', '').slice(0, 12)}`;
+    this.ctx.storage.sql.exec(
+      'INSERT INTO room_sessions (token, player_id) VALUES (?, ?)',
+      token,
+      playerId,
+    );
+    return playerId;
+  }
+
+  private getChannelMapping(logicalId: string): string | null {
+    const rows = this.ctx.storage.sql
+      .exec('SELECT platform_id FROM channel_mappings WHERE logical_id = ?', logicalId)
+      .toArray();
+    const row: unknown = rows[0];
+    if (row === undefined) {
+      return null;
+    }
+    const parsed = channelMappingRowSchema.safeParse(row);
+    return parsed.success ? parsed.data.platform_id : null;
+  }
+
+  private setChannelMapping(logicalId: string, platformId: string): void {
+    this.ctx.storage.sql.exec(
+      'INSERT OR REPLACE INTO channel_mappings (logical_id, platform_id) VALUES (?, ?)',
+      logicalId,
+      platformId,
     );
   }
 
-  private applyEffects(effects: readonly GameEffect[]): void {
-    for (const effect of effects) {
-      switch (effect.type) {
-        case 'channel.create':
-          this.ensureChannel(effect.channelId, effect.kind, effect.name);
-          break;
-        case 'channel.addMember':
-          this.updateChannel(effect.channelId, (ch) => {
-            if (!ch.members.includes(effect.playerId)) {
-              ch.members.push(effect.playerId);
-            }
-          });
-          break;
-        case 'channel.removeMember':
-          this.updateChannel(effect.channelId, (ch) => {
-            const idx = ch.members.indexOf(effect.playerId);
-            if (idx >= 0) {
-              ch.members.splice(idx, 1);
-            }
-          });
-          break;
-        case 'channel.setPermission':
-          this.updateChannel(effect.channelId, (ch) => {
-            const existing = ch.permissions[effect.playerId] ?? {};
-            ch.permissions[effect.playerId] = {
-              read: effect.read ?? existing.read,
-              write: effect.write ?? existing.write,
-            };
-          });
-          break;
-        case 'channel.removePermission':
-          this.updateChannel(effect.channelId, (ch) => {
-            delete ch.permissions[effect.playerId];
-          });
-          break;
-        case 'message.send': {
-          const channel = this.getChannel(effect.channelId);
-          if (!channel) {
-            break;
-          }
-          const message = this.persistMessage({
-            channelId: effect.channelId,
-            senderId: BOT_SENDER_ID,
-            senderName: BOT_SENDER_NAME,
-            senderKind: 'bot',
-            text: renderBlocksToText(effect.blocks),
-            blocks: effect.blocks,
-          });
-          this.broadcastMessage(channel, message);
-          break;
-        }
-        case 'timer.set':
-        case 'game.ended':
-          break;
-      }
-    }
-  }
-
   private ensureDmChannel(playerId: string): StoredChannel {
-    const id = dmChannelId(playerId);
+    const id = wsDmChannelId(playerId);
     const ch = this.ensureChannel(id, 'dm', BOT_SENDER_NAME);
     if (!ch.members.includes(playerId)) {
       this.updateChannel(id, (existing) => {
@@ -723,7 +973,7 @@ export class GameRoom extends DurableObject {
     }
 
     let members: string[] = [];
-    let permissions: Record<string, ChannelPermission> = {};
+    const permissions: Record<string, ChannelPermissions> = {};
     try {
       const rawMembers: unknown = JSON.parse(rowResult.data.members_json);
       if (Array.isArray(rawMembers)) {
@@ -732,7 +982,7 @@ export class GameRoom extends DurableObject {
       const rawPerms: unknown = JSON.parse(rowResult.data.permissions_json);
       if (isObj(rawPerms)) {
         for (const [key, val] of Object.entries(rawPerms)) {
-          const parsedPerm = channelPermissionSchema.safeParse(val);
+          const parsedPerm = channelPermissionsSchema.safeParse(val);
           if (parsedPerm.success) {
             permissions[key] = parsedPerm.data;
           }
@@ -790,7 +1040,7 @@ export class GameRoom extends DurableObject {
     readonly senderName: string;
     readonly senderKind: SenderKind;
     readonly text: string;
-    readonly blocks?: readonly MessageBlock[];
+    readonly blocks?: readonly RenderBlock[];
   }): ChatMessageView {
     const id = crypto.randomUUID();
     const timestampMs = Date.now();
@@ -837,12 +1087,14 @@ export class GameRoom extends DurableObject {
       if (!parsed.success) {
         continue;
       }
-      let blocks: readonly MessageBlock[] | undefined;
+      let blocks: readonly RenderBlock[] | undefined;
       if (parsed.data.blocks_json) {
         try {
-          const parsedBlocks: unknown = JSON.parse(parsed.data.blocks_json);
-          if (Array.isArray(parsedBlocks)) {
-            blocks = parsedBlocks as readonly MessageBlock[];
+          const parsedBlocks = renderBlocksArraySchema.safeParse(
+            JSON.parse(parsed.data.blocks_json),
+          );
+          if (parsedBlocks.success) {
+            blocks = parsedBlocks.data;
           }
         } catch {
           blocks = undefined;
@@ -863,7 +1115,11 @@ export class GameRoom extends DurableObject {
   }
 
   private sendBotReply(playerId: string, channelId: string, text: string): void {
-    const targetChannel = this.getChannel(channelId) ?? this.ensureDmChannel(playerId);
+    const requested = this.getChannel(channelId);
+    const targetChannel =
+      requested && this.canReadChannel(requested, playerId)
+        ? requested
+        : this.ensureDmChannel(playerId);
     if (targetChannel.kind === 'dm') {
       const message = this.persistMessage({
         channelId: targetChannel.id,
@@ -1021,7 +1277,7 @@ export class GameRoom extends DurableObject {
 
     const channels: ChannelView[] = allChannels
       .filter((ch) => this.canReadChannel(ch, playerId))
-      .sort((a, b) => channelSortOrder(a.kind) - channelSortOrder(b.kind))
+      .sort((a, b) => CHANNEL_SORT_ORDER[a.kind] - CHANNEL_SORT_ORDER[b.kind])
       .map((ch) => ({
         id: ch.id,
         kind: ch.kind,
@@ -1044,11 +1300,7 @@ export class GameRoom extends DurableObject {
   }
 
   private getAttachment(ws: WebSocket): SessionAttachment | null {
-    const raw: unknown = ws.deserializeAttachment();
-    if (!isObj(raw) || !hasProp(raw, 'playerId', 'string')) {
-      return null;
-    }
-    const parsed = sessionAttachmentSchema.safeParse(raw);
+    const parsed = sessionAttachmentSchema.safeParse(ws.deserializeAttachment());
     return parsed.success ? parsed.data : null;
   }
 
@@ -1067,55 +1319,31 @@ const CHANNEL_SORT_ORDER: Record<ChannelKind, number> = {
   dm: 2,
 };
 
-function channelSortOrder(kind: ChannelKind): number {
-  return CHANNEL_SORT_ORDER[kind];
-}
-
-function clientCommandToEngineEvent(
-  command: ClientCommand,
-  playerId: PlayerId,
-  name: string,
-  timestampMs: number,
-): EngineEvent | null {
-  switch (command.type) {
+function buildCommandFeedback(input: InputEvent, stateBefore: GameState): InputDispatchResult {
+  switch (input.type) {
     case 'player.join':
-      return { type: 'player.join', playerId, name, timestampMs };
+      return { reply: `${input.userName} joined the game.`, ephemeral: false };
     case 'player.leave':
-      return { type: 'player.leave', playerId, timestampMs };
+      return { reply: `${input.userName} left the game.`, ephemeral: false };
     case 'player.confirm':
-      return { type: 'player.confirm', playerId, timestampMs };
-    case 'vote.cast':
-      return {
-        type: 'vote.cast',
-        voterId: playerId,
-        targetId: command.targetId as PlayerId,
-        timestampMs,
-      };
-    case 'vote.remove':
-      return { type: 'vote.remove', voterId: playerId, timestampMs };
-    case 'vote.noLynch':
-      return { type: 'vote.cast', voterId: playerId, targetId: 'NO_LYNCH', timestampMs };
-    case 'night.action':
-      return {
-        type: 'night.action',
-        actorId: playerId,
-        targetIds: command.targetIds.map((id) => id as PlayerId),
-        timestampMs,
-      };
-    case 'night.cancel':
-      return { type: 'night.cancel', actorId: playerId, timestampMs };
-    case 'night.none':
-      return { type: 'night.none', actorId: playerId, timestampMs };
-    case 'game.start':
-    case 'info.players':
-    case 'info.votes':
-    case 'info.role':
-    case 'info.help':
-      return null;
-    default: {
-      const _: never = command;
-      return _;
+      return { reply: 'Role confirmed.', ephemeral: true };
+    case 'vote.cast': {
+      const targetName =
+        stateBefore.players.find((p) => p.id === input.targetId)?.name ?? input.targetId;
+      return { reply: `${input.userName} voted for ${targetName}.`, ephemeral: false };
     }
+    case 'vote.remove':
+      return { reply: `${input.userName} removed their vote.`, ephemeral: false };
+    case 'vote.noLynch':
+      return { reply: `${input.userName} voted for No Lynch.`, ephemeral: false };
+    case 'night.action':
+      return { reply: 'Night action recorded.', ephemeral: true };
+    case 'night.cancel':
+      return { reply: 'Night action cancelled.', ephemeral: true };
+    case 'night.none':
+      return { reply: 'Chose no night action.', ephemeral: true };
+    default:
+      return {};
   }
 }
 
@@ -1179,17 +1407,7 @@ function toEngineEvent(input: InputEvent): EngineEvent | null {
         actorId: input.userId as PlayerId,
         timestampMs: input.timestampMs,
       };
-    case 'game.create':
-    case 'game.start':
-    case 'info.players':
-    case 'info.role':
-    case 'info.votes':
+    default:
       return null;
-    default: {
-      const _: never = input;
-      return _;
-    }
   }
 }
-
-export type { ChannelId };

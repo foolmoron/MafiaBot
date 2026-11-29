@@ -8,7 +8,8 @@ const args = process.argv.slice(2);
 function run(command, cmdArgs) {
   const result = spawnSync(command, cmdArgs, {
     cwd: rootDir,
-    stdio: 'inherit',
+    stdio: ['ignore', 'inherit', 'inherit'],
+    env: { ...process.env, CI: 'true' },
     shell: process.platform === 'win32',
   });
   if (result.error) {
@@ -59,6 +60,7 @@ function getBuildArgs(passThroughArgs) {
 
 run('pnpm', ['format:check']);
 run('pnpm', getBuildArgs(args));
-run('pnpm', ['lint']);
+run('pnpm', ['exec', 'oxlint', '--deny-warnings']);
+run('pnpm', ['turbo', 'run', 'lint', ...args]);
 run('pnpm', ['test:scripts']);
 run('pnpm', ['turbo', 'run', 'typecheck', 'test', ...args]);

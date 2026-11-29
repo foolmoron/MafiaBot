@@ -1,4 +1,4 @@
-export type PlatformId = 'discord' | 'forum' | 'web' | (string & {});
+export type PlatformId = 'discord' | 'forum' | 'ws' | (string & {});
 
 export type PlatformUserId = string;
 export type PlatformChannelId = string;

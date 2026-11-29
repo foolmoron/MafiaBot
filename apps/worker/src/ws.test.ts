@@ -1,6 +1,11 @@
 import { exports } from 'cloudflare:workers';
+import { defaultRegistry } from '@mafiabot/engine';
+import {
+  createRoomResponseSchema,
+  serverMessageSchema,
+  type ServerMessage,
+} from '@mafiabot/platform-core';
 import { describe, expect, it } from 'vitest';
-import type { ServerMessage } from './ws-protocol.js';
 
 function createMessageQueue(ws: WebSocket): {
   next: (predicate?: (msg: ServerMessage) => boolean) => Promise<ServerMessage>;
@@ -15,7 +20,7 @@ function createMessageQueue(ws: WebSocket): {
     if (typeof event.data !== 'string') {
       return;
     }
-    const parsed = JSON.parse(event.data) as ServerMessage;
+    const parsed = serverMessageSchema.parse(JSON.parse(event.data));
     const idx = waiters.findIndex((w) => !w.predicate || w.predicate(parsed));
     if (idx >= 0) {
       const [waiter] = waiters.splice(idx, 1);
@@ -75,14 +80,26 @@ describe('GameRoom WebSocket protocol', () => {
   it('creates a 4-char room shortcode via POST /rooms', async () => {
     const res = await exports.default.fetch('https://example.com/rooms', { method: 'POST' });
     expect(res.status).toBe(201);
-    const body = await res.json<{ roomId: string }>();
+    const body = createRoomResponseSchema.parse(await res.json());
     expect(body.roomId).toMatch(/^[A-Z2-9]{4}$/);
   });
 
-  it('persists chat messages across reconnects and isolates private roles/DMs', async () => {
+  it('isolates session tokens, aligns engine channels/DMs, assigns valid roles, and persists chat across reconnects', async () => {
     const roomId = 'WST1';
-    const alice = await connectClient(roomId, 'tok-alice', 'Alice');
-    const bob = await connectClient(roomId, 'tok-bob', 'Bob');
+    const alice = await connectClient(roomId, 'secret-tok-alice', 'Alice');
+    const bob = await connectClient(roomId, 'secret-tok-bob', 'Bob');
+
+    if (alice.snapshot.type !== 'room.snapshot' || bob.snapshot.type !== 'room.snapshot') {
+      throw new Error('Expected initial room snapshots');
+    }
+
+    const aliceId = alice.snapshot.self.id;
+    const bobId = bob.snapshot.self.id;
+
+    // Session tokens must never leak as public playerIds or channel IDs
+    expect(aliceId).not.toBe('secret-tok-alice');
+    expect(bobId).not.toBe('secret-tok-bob');
+    expect(aliceId).not.toBe(bobId);
 
     // Alice sends a chat message in main
     alice.ws.send(JSON.stringify({ type: 'chat.send', channelId: 'main', text: 'Hi, you there?' }));
@@ -90,13 +107,31 @@ describe('GameRoom WebSocket protocol', () => {
       (m) => m.type === 'chat.message' && m.message.text === 'Hi, you there?',
     );
     expect(bobMsg.type).toBe('chat.message');
+    if (bobMsg.type === 'chat.message') {
+      expect(bobMsg.message.senderId).toBe(aliceId);
+      expect(bobMsg.message.senderId).not.toContain('secret-tok');
+    }
 
-    // Both join and start the game
-    alice.ws.send(JSON.stringify({ type: 'chat.send', channelId: 'main', text: '/join' }));
+    // Both join (Alice via structured command, Bob via slash command) and start the game
+    alice.ws.send(
+      JSON.stringify({ type: 'command', channelId: 'main', command: { type: 'player.join' } }),
+    );
     bob.ws.send(JSON.stringify({ type: 'chat.send', channelId: 'main', text: '/join' }));
     await alice.queue.next((m) => m.type === 'room.state' && m.game.players.length === 2);
 
-    alice.ws.send(JSON.stringify({ type: 'chat.send', channelId: 'main', text: '/start' }));
+    alice.ws.send(
+      JSON.stringify({ type: 'command', channelId: 'main', command: { type: 'game.start' } }),
+    );
+
+    // Engine emits Day 1 directly into 'main' and role-card DM directly into each player's DM channel
+    const aliceRoleDm = await alice.queue.next(
+      (m) =>
+        m.type === 'chat.message' &&
+        m.message.channelId === `dm:${aliceId}` &&
+        m.message.text.includes('Your Role:'),
+    );
+    expect(aliceRoleDm.type).toBe('chat.message');
+
     const aliceStarted = await alice.queue.next(
       (m) => m.type === 'room.state' && m.game.phase !== 'lobby',
     );
@@ -109,23 +144,57 @@ describe('GameRoom WebSocket protocol', () => {
     if (aliceStarted.type === 'room.state' && bobStarted.type === 'room.state') {
       expect(aliceStarted.self.roleId).toBeDefined();
       expect(bobStarted.self.roleId).toBeDefined();
-      // Public player list must never expose roleId or factionId
+      // Assigned roles must exist in defaultRegistry
+      expect(defaultRegistry.roles[aliceStarted.self.roleId ?? '']).toBeDefined();
+      expect(defaultRegistry.roles[bobStarted.self.roleId ?? '']).toBeDefined();
+
+      // Public player list must never expose roleId, factionId, or session tokens
       for (const p of aliceStarted.game.players) {
         expect('roleId' in p).toBe(false);
         expect('factionId' in p).toBe(false);
+        expect(p.id).not.toContain('secret-tok');
       }
-      // Alice cannot see Bob's DM channel
-      expect(aliceStarted.channels.some((c) => c.id === 'dm:tok-bob')).toBe(false);
-      expect(aliceStarted.channels.some((c) => c.id === 'dm:tok-alice')).toBe(true);
+
+      // Only one 'main' channel exists (no duplicate mafia-... main channel)
+      const mainChannels = aliceStarted.channels.filter((c) => c.kind === 'main');
+      expect(mainChannels).toHaveLength(1);
+      expect(mainChannels[0]?.id).toBe('main');
+
+      // Alice sees her own DM and never Bob's
+      expect(aliceStarted.channels.some((c) => c.id === `dm:${bobId}`)).toBe(false);
+      expect(aliceStarted.channels.some((c) => c.id === `dm:${aliceId}`)).toBe(true);
     }
 
-    // Reconnect Alice and verify persisted main chat history is restored
+    // Alice cannot inject commands or bot replies into Bob's private DM channel
+    alice.ws.send(JSON.stringify({ type: 'chat.send', channelId: `dm:${bobId}`, text: '/help' }));
+    const forbiddenSlash = await alice.queue.next(
+      (m) => m.type === 'error' && m.code === 'CHANNEL_FORBIDDEN',
+    );
+    expect(forbiddenSlash.type).toBe('error');
+
+    alice.ws.send(
+      JSON.stringify({
+        type: 'command',
+        channelId: `dm:${bobId}`,
+        command: { type: 'info.players' },
+      }),
+    );
+    const forbiddenCmd = await alice.queue.next(
+      (m) => m.type === 'error' && m.code === 'CHANNEL_FORBIDDEN',
+    );
+    expect(forbiddenCmd.type).toBe('error');
+
+    // Reconnect Alice with the same secret token and verify same public playerId & persisted history
     await closeSocket(alice.ws);
-    const aliceReconnected = await connectClient(roomId, 'tok-alice', 'Alice');
+    const aliceReconnected = await connectClient(roomId, 'secret-tok-alice', 'Alice');
     expect(aliceReconnected.snapshot.type).toBe('room.snapshot');
     if (aliceReconnected.snapshot.type === 'room.snapshot') {
+      expect(aliceReconnected.snapshot.self.id).toBe(aliceId);
       const mainMessages = aliceReconnected.snapshot.messages['main'] ?? [];
       expect(mainMessages.some((m) => m.text === 'Hi, you there?')).toBe(true);
+      expect(mainMessages.some((m) => m.text.includes('Day 1'))).toBe(true);
+      const dmMessages = aliceReconnected.snapshot.messages[`dm:${aliceId}`] ?? [];
+      expect(dmMessages.some((m) => m.text.includes('Your Role:'))).toBe(true);
     }
 
     await closeSocket(aliceReconnected.ws);

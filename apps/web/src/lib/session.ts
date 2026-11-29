@@ -21,7 +21,3 @@ export function setStoredScreenName(name: string): void {
     window.localStorage.setItem(NAME_KEY, trimmed);
   }
 }
-
-export function clearStoredScreenName(): void {
-  window.localStorage.removeItem(NAME_KEY);
-}

@@ -39,23 +39,8 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      - name: Check formatting
-        run: pnpm format:check
-
-      - name: Build workspace packages
-        run: pnpm turbo run build
-        env:
-          TURBO_TOKEN: ${{ secrets.TURBO_TOKEN }}
-          TURBO_TEAM: ${{ vars.TURBO_TEAM }}
-
-      - name: Lint
-        run: pnpm lint
-
-      - name: Test repo scripts
-        run: pnpm test:scripts
-
-      - name: Run affected typecheck & tests
-        run: pnpm turbo run typecheck test --affected
+      - name: Run affected checks (format, build, lint, scripts, typecheck, test)
+        run: pnpm check:affected
         env:
           TURBO_TOKEN: ${{ secrets.TURBO_TOKEN }}
           TURBO_TEAM: ${{ vars.TURBO_TEAM }}

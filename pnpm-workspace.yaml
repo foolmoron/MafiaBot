@@ -3,6 +3,7 @@ packages:
   - 'packages/*'
 
 catalog:
+  tailwindcss: ^4.3.5
   zod: ^4.6.7
 
 minimumReleaseAgeExclude:

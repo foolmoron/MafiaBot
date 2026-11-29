@@ -20,7 +20,6 @@ function renderInline(node: RenderInline): string {
     case 'lineBreak':
       return '\n';
   }
-  return '';
 }
 
 function renderBlock(block: RenderBlock): string {
@@ -34,7 +33,6 @@ function renderBlock(block: RenderBlock): string {
     case 'divider':
       return '---';
   }
-  return '';
 }
 
 export function createDiscordRenderer(): BlockRenderer {

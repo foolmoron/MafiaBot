@@ -28,9 +28,9 @@ function buildPermissionBits(perms: ChannelPermissions): { allow: string; deny: 
     deny |= VIEW_CHANNEL_BIT;
   }
 
-  if (perms.post === true) {
+  if (perms.write === true) {
     allow |= SEND_MESSAGES_BIT;
-  } else if (perms.post === false) {
+  } else if (perms.write === false) {
     deny |= SEND_MESSAGES_BIT;
   }
 
@@ -88,7 +88,7 @@ export function createDiscordChannelService(config: DiscordRestConfig): ChannelS
     },
 
     async addMember(channelId: PlatformChannelId, userId: PlatformUserId): Promise<void> {
-      await this.setPermission(channelId, userId, { read: true, post: true });
+      await this.setPermission(channelId, userId, { read: true, write: true });
     },
 
     async removeMember(channelId: PlatformChannelId, userId: PlatformUserId): Promise<void> {

@@ -22,6 +22,7 @@ import type {
   PlayerId,
   PlayerState,
   ProtectIntent,
+  RoleAssignment,
   RoleId,
   Vote,
 } from './types.js';
@@ -58,6 +59,61 @@ export function createGameRoom(id: string): GameState {
     nightActions: [],
     pendingKills: [],
   };
+}
+
+export function buildDefaultAssignments(
+  players: readonly PlayerState[],
+  options: { readonly nextRandomInt: (maxExclusive: number) => number },
+): readonly RoleAssignment[] {
+  const { nextRandomInt } = options;
+  const shuffled = [...players];
+  for (let i = shuffled.length - 1; i > 0; i -= 1) {
+    const j = nextRandomInt(i + 1);
+    const tmp = shuffled[i];
+    const swap = shuffled[j];
+    if (tmp && swap) {
+      shuffled[i] = swap;
+      shuffled[j] = tmp;
+    }
+  }
+
+  const mafiaCount = shuffled.length >= 6 ? 2 : 1;
+  const assignments: RoleAssignment[] = [];
+
+  for (let i = 0; i < shuffled.length; i += 1) {
+    const player = shuffled[i];
+    if (!player) {
+      continue;
+    }
+
+    if (i < mafiaCount) {
+      assignments.push({
+        playerId: player.id,
+        factionId: 'mafia' as FactionId,
+        roleId: (i === 0 ? 'godfather' : 'vanilla') as RoleId,
+      });
+    } else if (i === mafiaCount && shuffled.length >= 4) {
+      assignments.push({
+        playerId: player.id,
+        factionId: 'town' as FactionId,
+        roleId: 'doctor' as RoleId,
+      });
+    } else if (i === mafiaCount + 1 && shuffled.length >= 5) {
+      assignments.push({
+        playerId: player.id,
+        factionId: 'town' as FactionId,
+        roleId: 'cop' as RoleId,
+      });
+    } else {
+      assignments.push({
+        playerId: player.id,
+        factionId: 'town' as FactionId,
+        roleId: 'vanilla' as RoleId,
+      });
+    }
+  }
+
+  return assignments;
 }
 
 export function resolvePlayerRole(player: PlayerState, registry: GameRegistry): ResolvedRole {

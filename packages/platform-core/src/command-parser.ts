@@ -1,12 +1,16 @@
-import type { PlayerState } from '@mafiabot/engine';
-import type { ClientCommand } from './ws-protocol.js';
+import type { InputCommand } from './input.js';
+
+export interface NamedPlayerRef {
+  readonly id: string;
+  readonly name: string;
+}
 
 export type ParsedSlashCommand =
-  | { readonly kind: 'command'; readonly command: ClientCommand }
+  | { readonly kind: 'command'; readonly command: InputCommand }
   | { readonly kind: 'error'; readonly message: string }
   | { readonly kind: 'not-command' };
 
-function resolvePlayerId(rawTarget: string, players: readonly PlayerState[]): string | null {
+function resolvePlayerId(rawTarget: string, players: readonly NamedPlayerRef[]): string | null {
   const cleaned = rawTarget.trim().replace(/^@/, '');
   if (!cleaned) {
     return null;
@@ -33,7 +37,7 @@ function resolvePlayerId(rawTarget: string, players: readonly PlayerState[]): st
 
 export function parseSlashCommand(
   text: string,
-  players: readonly PlayerState[],
+  players: readonly NamedPlayerRef[],
 ): ParsedSlashCommand {
   const trimmed = text.trim();
   if (!trimmed.startsWith('/')) {
@@ -45,6 +49,8 @@ export function parseSlashCommand(
   const args = parts.slice(1);
 
   switch (cmd) {
+    case 'create':
+      return { kind: 'command', command: { type: 'game.create' } };
     case 'join':
       return { kind: 'command', command: { type: 'player.join' } };
     case 'leave':

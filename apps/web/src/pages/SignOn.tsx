@@ -1,3 +1,4 @@
+import { createRoomResponseSchema } from '@mafiabot/platform-core';
 import { useNavigate } from '@solidjs/router';
 import { createSignal, Show, type JSX } from 'solid-js';
 import { Button } from '../components/ui/button.js';
@@ -32,8 +33,12 @@ export function SignOn(): JSX.Element {
         setError('Could not create room. Try again.');
         return;
       }
-      const data = (await res.json()) as { roomId: string };
-      navigate(`/room/${data.roomId}`);
+      const parsed = createRoomResponseSchema.safeParse(await res.json());
+      if (!parsed.success) {
+        setError('Unexpected response from server.');
+        return;
+      }
+      navigate(`/room/${parsed.data.roomId}`);
     } catch {
       setError('Network error creating room.');
     } finally {

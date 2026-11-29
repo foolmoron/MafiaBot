@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { createGameRoom } from './index.js';
+import {
+  buildDefaultAssignments,
+  createGameRoom,
+  defaultRegistry,
+  type FactionId,
+  type PlayerId,
+  type PlayerState,
+  type RoleId,
+} from './index.js';
 
 describe('createGameRoom', () => {
   it('initializes a game in the lobby phase', () => {
@@ -13,5 +21,34 @@ describe('createGameRoom', () => {
       nightActions: [],
       pendingKills: [],
     });
+  });
+});
+
+describe('buildDefaultAssignments', () => {
+  it('assigns only valid roles and factions from defaultRegistry', () => {
+    const players: PlayerState[] = Array.from({ length: 6 }, (_, i) => ({
+      id: `p${i + 1}` as PlayerId,
+      name: `Player ${i + 1}`,
+      alive: true,
+      factionId: 'town' as FactionId,
+      roleId: 'vanilla' as RoleId,
+      modIds: [],
+      confirmed: false,
+      state: {},
+    }));
+
+    const assignments = buildDefaultAssignments(players, { nextRandomInt: () => 0 });
+    expect(assignments).toHaveLength(6);
+
+    for (const assignment of assignments) {
+      expect(defaultRegistry.roles[assignment.roleId]).toBeDefined();
+      expect(defaultRegistry.factions[assignment.factionId]).toBeDefined();
+    }
+
+    const mafia = assignments.filter((a) => a.factionId === ('mafia' as FactionId));
+    expect(mafia).toHaveLength(2);
+    expect(mafia.some((a) => a.roleId === ('godfather' as RoleId))).toBe(true);
+    expect(assignments.some((a) => a.roleId === ('doctor' as RoleId))).toBe(true);
+    expect(assignments.some((a) => a.roleId === ('cop' as RoleId))).toBe(true);
   });
 });

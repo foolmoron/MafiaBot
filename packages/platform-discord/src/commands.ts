@@ -88,6 +88,7 @@ interface DiscordUserPayload {
 
 export interface DiscordInteractionPayload {
   readonly type: number;
+  readonly guild_id?: string;
   readonly channel_id?: string;
   readonly member?: { readonly user?: DiscordUserPayload };
   readonly user?: DiscordUserPayload;
@@ -124,6 +125,7 @@ export function parseDiscordInteraction(
   const base = {
     platform: 'discord' as const,
     channelId,
+    ...(interaction.guild_id ? { contextId: interaction.guild_id } : {}),
     userId: user.id,
     userName: user.global_name ?? user.username,
     timestampMs,

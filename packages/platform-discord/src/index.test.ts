@@ -136,7 +136,7 @@ describe('createDiscordRenderer', () => {
 });
 
 describe('createDiscordChannelService', () => {
-  it('sends permission overwrites mapping read -> VIEW_CHANNEL and post -> SEND_MESSAGES', async () => {
+  it('sends permission overwrites mapping read -> VIEW_CHANNEL and write -> SEND_MESSAGES', async () => {
     const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(new Response(null, { status: 204 }));
     const service = createDiscordChannelService({
       botToken: 'test-token',
@@ -144,7 +144,7 @@ describe('createDiscordChannelService', () => {
       fetchImpl: fetchMock,
     });
 
-    await service.setPermission('ch-1', 'u-1', { read: true, post: false });
+    await service.setPermission('ch-1', 'u-1', { read: true, write: false });
     expect(fetchMock).toHaveBeenCalledTimes(1);
     const [url, init] = fetchMock.mock.calls[0] ?? [];
     expect(url).toBe('https://discord.com/api/v10/channels/ch-1/permissions/u-1');

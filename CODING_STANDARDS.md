@@ -4,7 +4,7 @@ Review rubric for **MafiaBot**. Subdirectories may define their own `CODING_STAN
 
 ## TypeScript
 
-- No `any`; use `unknown` and narrow it. Always use `isObj` and `hasProp` from `@mafiabot/utils` instead of manual `typeof x === 'object'` / `'prop' in x` chains (blocking in review and enforced by custom oxlint rule). Avoid type assertions (`as`) except at validated boundaries.
+- No `any`; use `unknown` and narrow it. Always use `isObj` and `hasProp` from `@mafiabot/utils` instead of manual `typeof x === 'object'` / `'prop' in x` chains (`typeof ... === 'object'` is auto-enforced by `mafiabot/no-manual-typeof-object` in `.oxlintrc.json`; `'prop' in x` chains are blocking in review). Avoid type assertions (`as`) except at validated boundaries and branded ID literals/conversions (e.g., `'town' as FactionId`).
 - Use discriminated unions for mutually exclusive states and events rather than optional boolean bags.
 - Explicitly type exported functions and module boundaries.
 
@@ -17,7 +17,7 @@ Review rubric for **MafiaBot**. Subdirectories may define their own `CODING_STAN
 
 ## Reliability & Security
 
-- Validate external inputs (commands, webhooks, env vars, persisted data) at boundaries.
+- Validate external inputs (commands, webhooks, WebSocket/HTTP payloads, env vars, persisted data) at boundaries using catalog `zod` where practical.
 - Do not swallow errors in empty `catch` blocks; handle or propagate with context.
 - Never hardcode or commit secrets.
 
@@ -25,7 +25,7 @@ Review rubric for **MafiaBot**. Subdirectories may define their own `CODING_STAN
 
 - Test observable behavior and edge cases, not private internals. Name any folder containing test helpers/harnesses `test` (not `testing`) and exclude `src/test/**` from build output.
 - No dead code, stray debug logs, or unrelated formatting changes.
-- Any syntax, style, or mechanical check must be auto-enforced with an `oxlint` rule (`.oxlintrc.json`) or compiler flag rather than repeated manual review; flag missing rules when encountered.
+- Any syntax, style, or mechanical check must be auto-enforced with an `oxlint` rule (`.oxlintrc.json`) or compiler flag rather than repeated manual review; flag missing rules when encountered. Prefer established ESLint plugins via `jsPlugins` for ecosystem rules, and reserve `scripts/oxlint-plugin.mjs` (tested with `RuleTester` from `oxlint/plugins-dev` via `pnpm test:scripts`) for MafiaBot-specific invariants. Prefer targeted inline `oxlint-disable` directives in utility implementations over broad `.oxlintrc.json` glob overrides.
 
 ## Review Output Format
 

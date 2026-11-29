@@ -1,11 +1,19 @@
+import { z } from 'zod';
 import type { RenderedMessage } from './renderer.js';
 import type { PlatformChannelId, PlatformUserId } from './types.js';
 
-export type ChannelKind = 'main' | 'group' | 'dm';
+export const CHANNEL_KINDS = ['main', 'group', 'dm'] as const;
+export const channelKindSchema = z.enum(CHANNEL_KINDS);
+export type ChannelKind = z.infer<typeof channelKindSchema>;
+
+export const channelPermissionsSchema = z.object({
+  read: z.boolean().optional(),
+  write: z.boolean().optional(),
+});
 
 export interface ChannelPermissions {
-  readonly read?: boolean;
-  readonly post?: boolean;
+  readonly read?: boolean | undefined;
+  readonly write?: boolean | undefined;
 }
 
 export interface CreateChannelSpec {
