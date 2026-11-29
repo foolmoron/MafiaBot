@@ -5,6 +5,10 @@
       "dependsOn": ["^build"],
       "outputs": ["dist/**", ".wrangler/deploy/**"]
     },
+    "@mafiabot/worker#test": {
+      "dependsOn": ["@mafiabot/web#build", "^build"],
+      "outputs": []
+    },
     "typecheck": {
       "dependsOn": ["^build"],
       "outputs": []

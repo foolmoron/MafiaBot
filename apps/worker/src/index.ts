@@ -11,8 +11,22 @@ export { GameRoom } from './game-room.js';
 
 export interface Env extends TelemetryEnv {
   readonly GAME_ROOM: DurableObjectNamespace<GameRoom>;
+  readonly ASSETS?: Fetcher;
   readonly DISCORD_PUBLIC_KEY?: string;
   readonly DISCORD_BOT_TOKEN?: string;
+}
+
+const SHORTCODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+
+function generateRoomCode(length = 4): string {
+  const bytes = new Uint8Array(length);
+  crypto.getRandomValues(bytes);
+  let code = '';
+  for (let i = 0; i < length; i++) {
+    const b = bytes[i] ?? 0;
+    code += SHORTCODE_ALPHABET[b % SHORTCODE_ALPHABET.length] ?? 'A';
+  }
+  return code;
 }
 
 const app = new Hono<{ Bindings: Env; Variables: TelemetryVariables }>();
@@ -20,6 +34,20 @@ const app = new Hono<{ Bindings: Env; Variables: TelemetryVariables }>();
 app.use('*', telemetryMiddleware());
 
 app.get('/health', (c) => c.json({ ok: true }));
+
+app.post('/rooms', (c) => {
+  const roomId = generateRoomCode(4);
+  return c.json({ roomId }, 201);
+});
+
+app.get('/ws/:roomId', async (c) => {
+  const roomId = c.req.param('roomId').toUpperCase();
+  const id = c.env.GAME_ROOM.idFromName(roomId);
+  const stub = c.env.GAME_ROOM.get(id);
+  const forwardUrl = new URL(c.req.url);
+  forwardUrl.searchParams.set('roomId', roomId);
+  return stub.fetch(new Request(forwardUrl.toString(), c.req.raw));
+});
 
 app.post('/interactions/discord', async (c) => {
   if (!c.env.DISCORD_PUBLIC_KEY) {
