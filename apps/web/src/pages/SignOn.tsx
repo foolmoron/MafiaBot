@@ -56,18 +56,18 @@ export function SignOn(): JSX.Element {
 
   return (
     <main class="flex min-h-screen items-center justify-center p-4">
-      <section class="xp-window w-full max-w-[360px]" aria-label="MafiaBot Sign On">
+      <section class="xp-window w-full max-w-90" aria-label="MafiaBot Sign On">
         <div class="xp-titlebar">
           <span>MafiaBot — Sign On</span>
         </div>
 
         <div class="flex flex-col gap-3 p-4">
-          <div class="flex items-center gap-3 rounded bg-gradient-to-b from-[#0054e3] to-[#245edb] p-3 text-white shadow-inner">
-            <div class="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#ffd400] text-lg font-black text-[#111] shadow">
+          <div class="flex items-center gap-3 rounded-sm bg-linear-to-b from-[#0054e3] to-[#245edb] p-3 text-white shadow-inner">
+            <div class="flex size-11  shrink-0 items-center justify-center rounded-full bg-[#ffd400] text-lg font-black text-[#111] shadow-sm">
               M
             </div>
             <div>
-              <div class="text-sm font-bold leading-tight">MafiaBot Messenger</div>
+              <div class="text-sm/tight font-bold ">MafiaBot Messenger</div>
               <div class="text-[11px] text-blue-100">Instant Mafia over WebSockets</div>
             </div>
           </div>
@@ -87,7 +87,7 @@ export function SignOn(): JSX.Element {
 
           <Show when={error()}>
             {(msg) => (
-              <div class="rounded border border-red-400 bg-red-50 px-2 py-1 text-[11px] text-red-700">
+              <div class="rounded-sm border border-red-400 bg-red-50 px-2 py-1 text-[11px] text-red-700">
                 {msg()}
               </div>
             )}

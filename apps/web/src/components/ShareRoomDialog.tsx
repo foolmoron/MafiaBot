@@ -61,7 +61,7 @@ export function ShareRoomDialog(props: ShareRoomDialogProps): JSX.Element {
                 width="180"
                 height="180"
                 decoding="async"
-                class="h-[180px] w-[180px]"
+                class="size-45 "
               />
             </div>
           )}

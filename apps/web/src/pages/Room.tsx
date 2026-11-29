@@ -134,7 +134,7 @@ export function Room(): JSX.Element {
     <div class="flex h-screen flex-col gap-3 p-2 md:flex-row md:p-4">
       {/* AIM Buddy List Sidebar */}
       <aside
-        class="xp-window w-full shrink-0 md:w-[240px]"
+        class="xp-window w-full shrink-0 md:w-60"
         aria-label="Buddy List"
         data-testid="buddy-list"
       >
@@ -160,7 +160,7 @@ export function Room(): JSX.Element {
                 return (
                   <button
                     type="button"
-                    class={`flex items-center justify-between rounded px-2 py-1 text-left text-xs ${
+                    class={`flex items-center justify-between rounded-sm px-2 py-1 text-left text-xs ${
                       activeChannelId() === ch.id
                         ? 'bg-[#316ac5] font-bold text-white'
                         : 'hover:bg-[#ece9d8]'
@@ -205,7 +205,7 @@ export function Room(): JSX.Element {
                     >
                       <span class="flex items-center gap-1.5 truncate">
                         <span
-                          class={`inline-block h-2 w-2 rounded-full ${
+                          class={`inline-block size-2  rounded-full ${
                             !player.alive
                               ? 'bg-[#888]'
                               : player.online
@@ -218,7 +218,7 @@ export function Room(): JSX.Element {
                         </span>
                       </span>
                       <Show when={votes() > 0}>
-                        <span class="rounded bg-[#ffe4b5] px-1 text-[10px] font-bold text-[#8b4513]">
+                        <span class="rounded-sm bg-[#ffe4b5] px-1 text-[10px] font-bold text-[#8b4513]">
                           {votes()}v
                         </span>
                       </Show>
@@ -324,7 +324,7 @@ export function Room(): JSX.Element {
                   >
                     <For each={ws.messagesByChannel()[ch.id] ?? []}>
                       {(msg) => (
-                        <div class="xp-chat-msg mb-1 break-words">
+                        <div class="xp-chat-msg mb-1 wrap-break-word">
                           <span class="mr-1.5 text-[10px] text-[#777]">
                             ({formatTime(msg.timestampMs)})
                           </span>
@@ -403,7 +403,7 @@ export function Room(): JSX.Element {
 
           <Show when={ws.lastError()}>
             {(err) => (
-              <div class="rounded border border-red-400 bg-red-50 px-2 py-1 text-[11px] text-red-700">
+              <div class="rounded-sm border border-red-400 bg-red-50 px-2 py-1 text-[11px] text-red-700">
                 {err()}
               </div>
             )}

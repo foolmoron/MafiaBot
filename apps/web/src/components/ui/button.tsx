@@ -7,19 +7,15 @@ export interface ButtonProps extends ComponentProps<typeof KobalteButton> {
   readonly variant?: ButtonVariant;
 }
 
+const VARIANT_CLASSES: Record<ButtonVariant, string> = {
+  default: 'xp-btn',
+  primary: 'xp-btn xp-btn-primary',
+  danger: 'xp-btn xp-btn-danger',
+};
+
 export function Button(props: ButtonProps): JSX.Element {
   const [local, rest] = splitProps(props, ['variant', 'class']);
-  const variantClass = () => {
-    switch (local.variant) {
-      case 'primary':
-        return 'xp-btn xp-btn-primary';
-      case 'danger':
-        return 'xp-btn xp-btn-danger';
-      case 'default':
-      case undefined:
-        return 'xp-btn';
-    }
-  };
+  const variantClass = () => VARIANT_CLASSES[local.variant ?? 'default'];
 
   return <KobalteButton class={`${variantClass()} ${local.class ?? ''}`} {...rest} />;
 }

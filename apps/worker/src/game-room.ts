@@ -86,6 +86,27 @@ function dmChannelId(playerId: string): string {
   return `dm:${playerId}`;
 }
 
+function renderInlineToText(
+  inline: Extract<MessageBlock, { type: 'paragraph' }>['inlines'][number],
+  lineBreak: string,
+): string {
+  switch (inline.type) {
+    case 'text':
+    case 'bold':
+    case 'italic':
+    case 'code':
+      return inline.text;
+    case 'mention':
+      return `@${inline.playerId}`;
+    case 'lineBreak':
+      return lineBreak;
+    default: {
+      const _: never = inline;
+      return _;
+    }
+  }
+}
+
 function renderBlocksToText(blocks: readonly MessageBlock[]): string {
   const lines: string[] = [];
   for (const block of blocks) {
@@ -94,43 +115,11 @@ function renderBlocksToText(blocks: readonly MessageBlock[]): string {
         lines.push(block.text);
         break;
       case 'paragraph':
-        lines.push(
-          block.inlines
-            .map((inline) => {
-              switch (inline.type) {
-                case 'text':
-                case 'bold':
-                case 'italic':
-                case 'code':
-                  return inline.text;
-                case 'mention':
-                  return `@${inline.playerId}`;
-                case 'lineBreak':
-                  return '\n';
-              }
-            })
-            .join(''),
-        );
+        lines.push(block.inlines.map((inline) => renderInlineToText(inline, '\n')).join(''));
         break;
       case 'list':
         for (const item of block.items) {
-          lines.push(
-            `• ${item
-              .map((inline) => {
-                switch (inline.type) {
-                  case 'text':
-                  case 'bold':
-                  case 'italic':
-                  case 'code':
-                    return inline.text;
-                  case 'mention':
-                    return `@${inline.playerId}`;
-                  case 'lineBreak':
-                    return ' ';
-                }
-              })
-              .join('')}`,
-          );
+          lines.push(`• ${item.map((inline) => renderInlineToText(inline, ' ')).join('')}`);
         }
         break;
       case 'divider':
@@ -1072,15 +1061,14 @@ export class GameRoom extends DurableObject {
   }
 }
 
+const CHANNEL_SORT_ORDER: Record<ChannelKind, number> = {
+  main: 0,
+  group: 1,
+  dm: 2,
+};
+
 function channelSortOrder(kind: ChannelKind): number {
-  switch (kind) {
-    case 'main':
-      return 0;
-    case 'group':
-      return 1;
-    case 'dm':
-      return 2;
-  }
+  return CHANNEL_SORT_ORDER[kind];
 }
 
 function clientCommandToEngineEvent(
@@ -1124,6 +1112,10 @@ function clientCommandToEngineEvent(
     case 'info.role':
     case 'info.help':
       return null;
+    default: {
+      const _: never = command;
+      return _;
+    }
   }
 }
 
