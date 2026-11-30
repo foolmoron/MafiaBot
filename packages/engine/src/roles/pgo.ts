@@ -1,4 +1,4 @@
-import type { RoleId, RoleDefinition } from '../core/types.js';
+import type { RoleId, RoleDefinition } from '../core/types';
 
 export const pgoRole: RoleDefinition = {
   id: 'pgo' as RoleId,

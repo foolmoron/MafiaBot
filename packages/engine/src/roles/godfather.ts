@@ -1,6 +1,6 @@
-import type { RoleId, RoleDefinition } from '../core/types.js';
-import { innoComponent } from '../mods/inno.js';
-import { vanillaComponent } from './vanilla.js';
+import type { RoleId, RoleDefinition } from '../core/types';
+import { innoComponent } from '../mods/inno';
+import { vanillaComponent } from './vanilla';
 
 export const godfatherRole: RoleDefinition = {
   id: 'godfather' as RoleId,

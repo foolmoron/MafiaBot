@@ -1,4 +1,4 @@
-import type { PlayerId, PlayerState, Vote } from './types.js';
+import type { PlayerId, PlayerState, Vote } from './types';
 
 export type InlineNode =
   | { readonly type: 'text'; readonly text: string }

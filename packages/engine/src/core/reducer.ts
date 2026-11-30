@@ -7,10 +7,10 @@ import {
   majorityOf,
   paragraph,
   text,
-} from './blocks.js';
-import { type HookContext, type ResolvedRole, resolveRole } from '../components/types.js';
-import type { GameEffect } from './effects.js';
-import { recordedInputSchema } from './schema.js';
+} from './blocks';
+import { type HookContext, type ResolvedRole, resolveRole } from '../components/types';
+import type { GameEffect } from './effects';
+import { recordedInputSchema } from './schema';
 import type {
   ChannelId,
   EngineEvent,
@@ -27,7 +27,7 @@ import type {
   RoleAssignment,
   RoleId,
   Vote,
-} from './types.js';
+} from './types';
 
 export interface ReduceResult {
   readonly state: GameState;

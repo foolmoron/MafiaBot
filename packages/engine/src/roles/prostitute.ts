@@ -1,6 +1,6 @@
-import type { RoleId, RoleDefinition } from '../core/types.js';
-import { singleTargetComponent } from '../components/target.js';
-import { roleblockerCoreComponent } from './roleblocker.js';
+import type { RoleId, RoleDefinition } from '../core/types';
+import { singleTargetComponent } from '../components/target';
+import { roleblockerCoreComponent } from './roleblocker';
 
 export const prostituteRole: RoleDefinition = {
   id: 'prostitute' as RoleId,

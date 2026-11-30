@@ -1,4 +1,4 @@
-import type { RoleComponent } from './types.js';
+import type { RoleComponent } from './types';
 
 export function ammoComponent(defaultAmmo: number, outOfAmmoMessage: string): RoleComponent {
   return (base) => ({

@@ -6,9 +6,9 @@ import type {
   SelfPlayerView,
 } from '@mafiabot/platform-core';
 import { createEffect, createMemo, createSignal, For, onCleanup, Show, type JSX } from 'solid-js';
-import type { ConnectionStatus } from '../lib/room-store.js';
-import { Button } from './ui/button.js';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from './ui/tabs.js';
+import type { ConnectionStatus } from '../lib/room-store';
+import { Button } from './ui/button';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from './ui/tabs';
 
 export interface ChatWindowProps {
   readonly screenName: string;

@@ -1,3 +1,3 @@
-export * from './ammo.js';
-export * from './target.js';
-export * from './types.js';
+export * from './ammo';
+export * from './target';
+export * from './types';

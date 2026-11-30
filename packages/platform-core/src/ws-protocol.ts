@@ -1,12 +1,8 @@
 import { z } from 'zod';
-import { channelKindSchema } from './channel.js';
-import {
-  feedbackReceiptSchema,
-  feedbackSubmissionSchema,
-  type FeedbackReceipt,
-} from './feedback.js';
-import { inputCommandSchema } from './input.js';
-import { renderBlockSchema, type RenderBlock } from './renderer.js';
+import { channelKindSchema } from './channel';
+import { feedbackReceiptSchema, feedbackSubmissionSchema, type FeedbackReceipt } from './feedback';
+import { inputCommandSchema } from './input';
+import { renderBlockSchema, type RenderBlock } from './renderer';
 
 export const WS_ERROR_CODES = [
   'RATE_LIMITED',

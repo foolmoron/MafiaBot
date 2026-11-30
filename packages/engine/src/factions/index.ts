@@ -1,7 +1,7 @@
-import type { FactionDefinition } from '../core/types.js';
-import { independentFaction } from './independent.js';
-import { mafiaFaction } from './mafia.js';
-import { townFaction } from './town.js';
+import type { FactionDefinition } from '../core/types';
+import { independentFaction } from './independent';
+import { mafiaFaction } from './mafia';
+import { townFaction } from './town';
 
 export { independentFaction, mafiaFaction, townFaction };
 

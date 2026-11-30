@@ -1,7 +1,7 @@
 import QRCode from 'qrcode';
 import { createEffect, createSignal, Show, type JSX } from 'solid-js';
-import { Button } from './ui/button.js';
-import { XpDialog } from './ui/dialog.js';
+import { Button } from './ui/button';
+import { XpDialog } from './ui/dialog';
 
 export interface ShareRoomDialogProps {
   readonly open: boolean;

@@ -1,7 +1,7 @@
-import { bold, mention, paragraph, text } from '../core/blocks.js';
-import type { RoleComponent } from '../components/types.js';
-import type { RoleId, FactionId, RoleDefinition } from '../core/types.js';
-import { singleTargetComponent } from '../components/target.js';
+import { bold, mention, paragraph, text } from '../core/blocks';
+import type { RoleComponent } from '../components/types';
+import type { RoleId, FactionId, RoleDefinition } from '../core/types';
+import { singleTargetComponent } from '../components/target';
 
 const copCoreComponent: RoleComponent = (base) => ({
   id: 'cop',

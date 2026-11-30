@@ -1,4 +1,4 @@
-import type { InputCommand } from './input.js';
+import type { InputCommand } from './input';
 
 export interface NamedPlayerRef {
   readonly id: string;

@@ -1,5 +1,5 @@
-import type { RoleComponent } from '../components/types.js';
-import type { RoleId, RoleDefinition } from '../core/types.js';
+import type { RoleComponent } from '../components/types';
+import type { RoleId, RoleDefinition } from '../core/types';
 
 export const vanillaComponent: RoleComponent = () => ({
   id: 'vanilla',

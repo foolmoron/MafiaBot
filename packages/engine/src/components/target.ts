@@ -1,6 +1,6 @@
-import { bold, mention, paragraph, text } from '../core/blocks.js';
-import type { NightActionTag } from '../core/types.js';
-import type { RoleComponent } from './types.js';
+import { bold, mention, paragraph, text } from '../core/blocks';
+import type { NightActionTag } from '../core/types';
+import type { RoleComponent } from './types';
 
 export interface TargetActionConfig {
   readonly actionType: string;

@@ -1,8 +1,8 @@
 import { createRoomResponseSchema } from '@mafiabot/platform-core';
 import { useNavigate } from '@solidjs/router';
 import { createSignal, Show, type JSX } from 'solid-js';
-import { Button } from '../components/ui/button.js';
-import { getStoredScreenName, setStoredScreenName } from '../lib/session.js';
+import { Button } from '../components/ui/button';
+import { getStoredScreenName, setStoredScreenName } from '../lib/session';
 
 export function SignOn(): JSX.Element {
   const navigate = useNavigate();

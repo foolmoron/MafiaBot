@@ -18,7 +18,7 @@ import {
   setRoomError,
   type ConnectionStatus,
   type RoomState,
-} from './room-store.js';
+} from './room-store';
 
 export interface RoomWsClient {
   readonly status: () => ConnectionStatus;

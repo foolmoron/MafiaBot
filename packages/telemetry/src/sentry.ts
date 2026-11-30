@@ -1,4 +1,4 @@
-import type { ErrorContext, ErrorReporter, Logger } from './telemetry.js';
+import type { ErrorContext, ErrorReporter, Logger } from './telemetry';
 
 export interface SentryConfig {
   readonly dsn: string;

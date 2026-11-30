@@ -16,8 +16,8 @@ import {
   type DiscordAttachmentPayload,
   type DiscordInteractionPayload,
   type ParseDiscordInteractionOptions,
-} from './commands.js';
-import { createDiscordRenderer } from './renderer.js';
+} from './commands';
+import { createDiscordRenderer } from './renderer';
 import {
   createDiscordChannelService,
   DiscordApiError,
@@ -26,8 +26,8 @@ import {
   type DiscordRateLimitErrorOptions,
   type DiscordRateLimitReason,
   type DiscordRestConfig,
-} from './rest.js';
-import { verifyDiscordSignature } from './verify.js';
+} from './rest';
+import { verifyDiscordSignature } from './verify';
 
 export {
   buildDiscordFeedbackSubmission,
@@ -39,7 +39,7 @@ export {
   type DiscordInteractionPayload,
   type ParseDiscordInteractionOptions,
 };
-export { createDiscordRenderer } from './renderer.js';
+export { createDiscordRenderer } from './renderer';
 export {
   createDiscordChannelService,
   DiscordApiError,

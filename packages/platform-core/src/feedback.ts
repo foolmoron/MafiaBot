@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import type { PlatformId } from './types.js';
+import type { PlatformId } from './types';
 
 export const feedbackAttachmentSchema = z.object({
   filename: z.string().trim().min(1).max(255),

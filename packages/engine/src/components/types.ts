@@ -1,6 +1,6 @@
 import type { JsonPrimitive } from '@mafiabot/utils';
-import type { MessageBlock } from '../core/blocks.js';
-import type { GameEffect } from '../core/effects.js';
+import type { MessageBlock } from '../core/blocks';
+import type { GameEffect } from '../core/effects';
 import type {
   ChannelId,
   GameRegistry,
@@ -11,7 +11,7 @@ import type {
   PlayerId,
   PlayerState,
   ProtectIntent,
-} from '../core/types.js';
+} from '../core/types';
 
 export interface HookContext {
   readonly state: GameState;

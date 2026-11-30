@@ -1,7 +1,7 @@
 import { Route, Router } from '@solidjs/router';
 import type { JSX } from 'solid-js';
-import { Room } from './pages/Room.js';
-import { SignOn } from './pages/SignOn.js';
+import { Room } from './pages/Room';
+import { SignOn } from './pages/SignOn';
 
 export function App(): JSX.Element {
   return (

@@ -2,7 +2,7 @@ import { createMemoryTelemetry } from '@mafiabot/telemetry';
 import { Hono } from 'hono';
 import { HTTPException } from 'hono/http-exception';
 import { describe, expect, it, vi } from 'vitest';
-import { telemetryMiddleware, type TelemetryEnv, type TelemetryVariables } from './index.js';
+import { telemetryMiddleware, type TelemetryEnv, type TelemetryVariables } from './index';
 
 function createTestApp(telemetry: ReturnType<typeof createMemoryTelemetry>) {
   const app = new Hono<{ Bindings: TelemetryEnv; Variables: TelemetryVariables }>();

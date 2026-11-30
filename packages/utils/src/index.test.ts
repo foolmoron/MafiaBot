@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { hasProp, isObj } from './index.js';
+import { hasProp, isObj } from './index';
 
 describe('isObj', () => {
   it('returns true for non-null objects and arrays', () => {

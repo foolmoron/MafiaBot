@@ -11,7 +11,7 @@ import {
   type GameState,
   type PlayerId,
   type RoleId,
-} from './index.js';
+} from './index';
 
 function applyEvents(initial: GameState, events: readonly EngineEvent[]): GameState {
   let state = initial;

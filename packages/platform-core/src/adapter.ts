@@ -1,8 +1,8 @@
-import type { ChannelService } from './channel.js';
-import type { PlatformFeedbackTool } from './feedback.js';
-import type { InputDispatcher } from './input.js';
-import type { BlockRenderer } from './renderer.js';
-import type { PlatformId } from './types.js';
+import type { ChannelService } from './channel';
+import type { PlatformFeedbackTool } from './feedback';
+import type { InputDispatcher } from './input';
+import type { BlockRenderer } from './renderer';
+import type { PlatformId } from './types';
 
 export interface ChatPlatformAdapter {
   readonly platform: PlatformId;

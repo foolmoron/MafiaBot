@@ -1,4 +1,4 @@
-import type * as WorkerModule from './index.js';
+import type * as WorkerModule from './index';
 
 declare global {
   namespace Cloudflare {

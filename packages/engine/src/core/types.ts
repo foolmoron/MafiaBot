@@ -1,5 +1,5 @@
 import type { Brand, JsonRecord } from '@mafiabot/utils';
-import type { RoleComponent } from '../components/types.js';
+import type { RoleComponent } from '../components/types';
 
 export type GameId = Brand<string, 'GameId'>;
 export type PlayerId = Brand<string, 'PlayerId'>;

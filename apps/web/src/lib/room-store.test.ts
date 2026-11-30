@@ -10,7 +10,7 @@ import {
   computeVoteCounts,
   createInitialRoomState,
   selectChannel,
-} from './room-store.js';
+} from './room-store';
 
 const selfView: SelfPlayerView = {
   id: 'p_1',

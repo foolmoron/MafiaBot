@@ -1,5 +1,5 @@
 import type { MiddlewareHandler } from 'hono';
-import { extractClientIp } from './allowlist.js';
+import { extractClientIp } from './allowlist';
 
 export interface RateLimitRule {
   readonly maxRequests: number;

@@ -7,7 +7,7 @@ import {
   type PlayerId,
   type PlayerState,
   type RoleId,
-} from './index.js';
+} from './index';
 
 describe('createGameRoom', () => {
   it('initializes a game in the lobby phase with default version and empty inputs', () => {

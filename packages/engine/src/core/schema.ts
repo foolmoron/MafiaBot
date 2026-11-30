@@ -10,7 +10,7 @@ import {
   type RecordedInput,
   type RoleAssignment,
   type RoleId,
-} from './types.js';
+} from './types';
 
 const gameIdSchema = z.string().transform((s) => s as GameId);
 const playerIdSchema = z.string().transform((s) => s as PlayerId);

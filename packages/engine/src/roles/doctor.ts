@@ -1,5 +1,5 @@
-import type { RoleId, RoleDefinition } from '../core/types.js';
-import { singleTargetComponent } from '../components/target.js';
+import type { RoleId, RoleDefinition } from '../core/types';
+import { singleTargetComponent } from '../components/target';
 
 export const doctorRole: RoleDefinition = {
   id: 'doctor' as RoleId,

@@ -1,17 +1,17 @@
-export * from './components/index.js';
-export * from './core/blocks.js';
-export * from './core/effects.js';
-export * from './core/reducer.js';
-export * from './core/schema.js';
-export * from './core/types.js';
-export * from './factions/index.js';
-export * from './mods/index.js';
-export * from './roles/index.js';
+export * from './components/index';
+export * from './core/blocks';
+export * from './core/effects';
+export * from './core/reducer';
+export * from './core/schema';
+export * from './core/types';
+export * from './factions/index';
+export * from './mods/index';
+export * from './roles/index';
 
-import type { GameRegistry } from './core/types.js';
-import { defaultFactions } from './factions/index.js';
-import { defaultMods } from './mods/index.js';
-import { defaultRoles } from './roles/index.js';
+import type { GameRegistry } from './core/types';
+import { defaultFactions } from './factions/index';
+import { defaultMods } from './mods/index';
+import { defaultRoles } from './roles/index';
 
 export const defaultRegistry: GameRegistry = {
   factions: defaultFactions,

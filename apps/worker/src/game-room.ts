@@ -45,10 +45,10 @@ import {
 import { createDiscordChannelService, createDiscordRenderer } from '@mafiabot/platform-discord';
 import { isObj } from '@mafiabot/utils';
 import { z } from 'zod';
-import { extractClientIp } from './allowlist.js';
-import { deriveIpUsernamePlayerId } from './identity.js';
-import { submitFeedbackToLinear, type LinearTransport } from './linear.js';
-import { FixedWindowRateLimiter, FREE_TIER_LIMITS } from './rate-limit.js';
+import { extractClientIp } from './allowlist';
+import { deriveIpUsernamePlayerId } from './identity';
+import { submitFeedbackToLinear, type LinearTransport } from './linear';
+import { FixedWindowRateLimiter, FREE_TIER_LIMITS } from './rate-limit';
 
 const stateRowSchema = z.object({
   state: z.string(),

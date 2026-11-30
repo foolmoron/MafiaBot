@@ -1,7 +1,7 @@
 import type { ChannelView, PublicGameView, SelfPlayerView } from '@mafiabot/platform-core';
 import { createMemo, For, Show, type JSX } from 'solid-js';
-import { computeVoteCounts } from '../lib/room-store.js';
-import { Button } from './ui/button.js';
+import { computeVoteCounts } from '../lib/room-store';
+import { Button } from './ui/button';
 
 export interface BuddyListSidebarProps {
   readonly roomCode: string;

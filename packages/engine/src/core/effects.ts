@@ -1,5 +1,5 @@
-import type { MessageBlock } from './blocks.js';
-import type { ChannelId, FactionId, Phase, PlayerId } from './types.js';
+import type { MessageBlock } from './blocks';
+import type { ChannelId, FactionId, Phase, PlayerId } from './types';
 
 export type ChannelKind = 'main' | 'group' | 'dm';
 

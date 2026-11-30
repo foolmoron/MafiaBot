@@ -1,7 +1,7 @@
-import { singleTargetComponent } from '../components/target.js';
-import type { RoleComponent } from '../components/types.js';
-import { bold, paragraph } from '../core/blocks.js';
-import type { RoleId, RoleDefinition } from '../core/types.js';
+import { singleTargetComponent } from '../components/target';
+import type { RoleComponent } from '../components/types';
+import { bold, paragraph } from '../core/blocks';
+import type { RoleId, RoleDefinition } from '../core/types';
 
 export function roleblockerCoreComponent(id: string, name: string): RoleComponent {
   return (base) => ({

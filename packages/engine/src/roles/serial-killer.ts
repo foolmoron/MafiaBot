@@ -1,6 +1,6 @@
-import { singleTargetComponent } from '../components/target.js';
-import type { RoleId, RoleDefinition } from '../core/types.js';
-import { millerComponent } from '../mods/miller.js';
+import { singleTargetComponent } from '../components/target';
+import type { RoleId, RoleDefinition } from '../core/types';
+import { millerComponent } from '../mods/miller';
 
 export const serialKillerRole: RoleDefinition = {
   id: 'serial-killer' as RoleId,

@@ -4,7 +4,7 @@ import {
   createMemoryTelemetry,
   createNoopTelemetry,
   createStructuredMetricsRecorder,
-} from './telemetry.js';
+} from './telemetry';
 
 describe('telemetry', () => {
   it('records logs, errors, and metrics in memory telemetry', async () => {

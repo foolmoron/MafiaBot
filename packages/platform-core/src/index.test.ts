@@ -18,7 +18,7 @@ import {
   type NamedPlayerRef,
   type PlatformClientAdapter,
   type RenderBlock,
-} from './index.js';
+} from './index';
 
 describe('platform-core primitives', () => {
   it('models normalized InputEvent with timestampMs', () => {

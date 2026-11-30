@@ -1,18 +1,14 @@
 import { useNavigate, useParams } from '@solidjs/router';
 import { createEffect, createSignal, type JSX } from 'solid-js';
-import { BuddyListSidebar } from '../components/BuddyListSidebar.js';
-import { ChatWindow } from '../components/ChatWindow.js';
-import { FeedbackDialog } from '../components/FeedbackDialog.js';
-import { ShareRoomDialog } from '../components/ShareRoomDialog.js';
-import { Button } from '../components/ui/button.js';
-import { XpDialog } from '../components/ui/dialog.js';
-import {
-  getOrCreateSessionToken,
-  getStoredScreenName,
-  setStoredScreenName,
-} from '../lib/session.js';
-import { createWebClientAdapter, type WebFeedbackInput } from '../lib/web-adapter.js';
-import { createRoomWsClient } from '../lib/ws-transport.js';
+import { BuddyListSidebar } from '../components/BuddyListSidebar';
+import { ChatWindow } from '../components/ChatWindow';
+import { FeedbackDialog } from '../components/FeedbackDialog';
+import { ShareRoomDialog } from '../components/ShareRoomDialog';
+import { Button } from '../components/ui/button';
+import { XpDialog } from '../components/ui/dialog';
+import { getOrCreateSessionToken, getStoredScreenName, setStoredScreenName } from '../lib/session';
+import { createWebClientAdapter, type WebFeedbackInput } from '../lib/web-adapter';
+import { createRoomWsClient } from '../lib/ws-transport';
 
 export function Room(): JSX.Element {
   const params = useParams<{ code: string }>();

@@ -1,6 +1,6 @@
 import { z } from 'zod';
-import type { RenderedMessage } from './renderer.js';
-import type { PlatformChannelId, PlatformUserId } from './types.js';
+import type { RenderedMessage } from './renderer';
+import type { PlatformChannelId, PlatformUserId } from './types';
 
 export const CHANNEL_KINDS = ['main', 'group', 'dm'] as const;
 export const channelKindSchema = z.enum(CHANNEL_KINDS);

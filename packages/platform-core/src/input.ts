@@ -1,6 +1,6 @@
 import { z } from 'zod';
-import { feedbackAttachmentSchema, feedbackContextSchema } from './feedback.js';
-import type { PlatformChannelId, PlatformId, PlatformUserId } from './types.js';
+import { feedbackAttachmentSchema, feedbackContextSchema } from './feedback';
+import type { PlatformChannelId, PlatformId, PlatformUserId } from './types';
 
 export const inputCommandSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('game.create') }),

@@ -4,7 +4,7 @@ import {
   MAFIA_COMMAND_DEFINITION,
   parseDiscordInteraction,
   type DiscordInteractionPayload,
-} from './index.js';
+} from './index';
 
 describe('MAFIA_COMMAND_DEFINITION feedback subcommand', () => {
   it('defines /mafia feedback with required STRING description and optional ATTACHMENT screenshot', () => {

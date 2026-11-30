@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import type { PlatformUserId } from './types.js';
+import type { PlatformUserId } from './types';
 
 export const renderInlineSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('text'), text: z.string() }),

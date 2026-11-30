@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { createGameRoom, type GameState } from '../index.js';
-import { runScenario } from './scenario.js';
+import { createGameRoom, type GameState } from '../index';
+import { runScenario } from './scenario';
 
 interface LobbyAction {
   readonly type: 'noop';

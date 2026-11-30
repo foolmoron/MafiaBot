@@ -1,4 +1,4 @@
-import { normalizeIp } from './allowlist.js';
+import { normalizeIp } from './allowlist';
 
 const DEFAULT_IDENTITY_SALT = 'mafiabot-ip-username-v1';
 

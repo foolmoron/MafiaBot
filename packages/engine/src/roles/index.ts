@@ -1,22 +1,22 @@
-import type { RoleDefinition } from '../core/types.js';
-import { assassinRole } from './assassin.js';
-import { bodyguardRole } from './bodyguard.js';
-import { bombRole } from './bomb.js';
-import { busDriverRole } from './bus-driver.js';
-import { copRole, insaneCopRole, naiveCopRole, paranoidCopRole } from './cop.js';
-import { detectiveRole } from './detective.js';
-import { doctorRole } from './doctor.js';
-import { godfatherRole } from './godfather.js';
-import { gunsmithRole } from './gunsmith.js';
-import { pgoRole } from './pgo.js';
-import { poisonerRole } from './poisoner.js';
-import { prostituteRole } from './prostitute.js';
-import { roleblockerRole } from './roleblocker.js';
-import { serialKillerRole } from './serial-killer.js';
-import { trackerRole } from './tracker.js';
-import { vanillaRole } from './vanilla.js';
-import { vigilanteRole } from './vigilante.js';
-import { watcherRole } from './watcher.js';
+import type { RoleDefinition } from '../core/types';
+import { assassinRole } from './assassin';
+import { bodyguardRole } from './bodyguard';
+import { bombRole } from './bomb';
+import { busDriverRole } from './bus-driver';
+import { copRole, insaneCopRole, naiveCopRole, paranoidCopRole } from './cop';
+import { detectiveRole } from './detective';
+import { doctorRole } from './doctor';
+import { godfatherRole } from './godfather';
+import { gunsmithRole } from './gunsmith';
+import { pgoRole } from './pgo';
+import { poisonerRole } from './poisoner';
+import { prostituteRole } from './prostitute';
+import { roleblockerRole } from './roleblocker';
+import { serialKillerRole } from './serial-killer';
+import { trackerRole } from './tracker';
+import { vanillaRole } from './vanilla';
+import { vigilanteRole } from './vigilante';
+import { watcherRole } from './watcher';
 
 export {
   assassinRole,

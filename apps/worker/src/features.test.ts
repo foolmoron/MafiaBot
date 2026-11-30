@@ -6,16 +6,16 @@ import {
   isAllowlistEnabled,
   isIpAllowed,
   parseAllowlist,
-} from './allowlist.js';
-import { deriveIpUsernamePlayerId } from './identity.js';
+} from './allowlist';
+import { deriveIpUsernamePlayerId } from './identity';
 import {
   createLinearGraphqlTransport,
   formatFeedbackIssue,
   submitFeedbackToLinear,
   type LinearCreateIssueInput,
   type LinearTransport,
-} from './linear.js';
-import { FixedWindowRateLimiter, FREE_TIER_LIMITS, selectHttpRateLimitRule } from './rate-limit.js';
+} from './linear';
+import { FixedWindowRateLimiter, FREE_TIER_LIMITS, selectHttpRateLimitRule } from './rate-limit';
 
 describe('IP allowlist', () => {
   it('includes loopback addresses in the hardcoded default allowlist', () => {

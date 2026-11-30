@@ -5,9 +5,9 @@ import type {
   SelfPlayerView,
 } from '@mafiabot/platform-core';
 import { Show, createSignal, type JSX } from 'solid-js';
-import type { WebFeedbackInput } from '../lib/web-adapter.js';
-import { Button } from './ui/button.js';
-import { XpDialog } from './ui/dialog.js';
+import type { WebFeedbackInput } from '../lib/web-adapter';
+import { Button } from './ui/button';
+import { XpDialog } from './ui/dialog';
 
 export interface FeedbackDialogProps {
   readonly open: boolean;

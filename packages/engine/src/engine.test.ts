@@ -15,7 +15,7 @@ import {
   type RoleAssignment,
   type RoleComponent,
   type RoleId,
-} from './index.js';
+} from './index';
 
 const pid = (id: string): PlayerId => id as PlayerId;
 const rid = (id: string): RoleId => id as RoleId;

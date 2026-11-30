@@ -1,18 +1,14 @@
 import { Hono } from 'hono';
 import { createDiscordAdapter } from '@mafiabot/platform-discord';
-import { ipAllowlistMiddleware, isAllowlistEnabled, type AllowlistEnv } from './allowlist.js';
-import type { GameRoom } from './game-room.js';
-import { FixedWindowRateLimiter, httpRateLimitMiddleware } from './rate-limit.js';
-import {
-  telemetryMiddleware,
-  type TelemetryEnv,
-  type TelemetryVariables,
-} from './telemetry/index.js';
+import { ipAllowlistMiddleware, isAllowlistEnabled, type AllowlistEnv } from './allowlist';
+import type { GameRoom } from './game-room';
+import { FixedWindowRateLimiter, httpRateLimitMiddleware } from './rate-limit';
+import { telemetryMiddleware, type TelemetryEnv, type TelemetryVariables } from './telemetry/index';
 
-export { GameRoom } from './game-room.js';
-export { IP_ALLOWLIST, extractClientIp, isIpAllowed } from './allowlist.js';
-export { deriveIpUsernamePlayerId } from './identity.js';
-export { FixedWindowRateLimiter, FREE_TIER_LIMITS } from './rate-limit.js';
+export { GameRoom } from './game-room';
+export { IP_ALLOWLIST, extractClientIp, isIpAllowed } from './allowlist';
+export { deriveIpUsernamePlayerId } from './identity';
+export { FixedWindowRateLimiter, FREE_TIER_LIMITS } from './rate-limit';
 export {
   createLinearGraphqlTransport,
   formatFeedbackIssue,
@@ -21,7 +17,7 @@ export {
   type LinearCreateIssueInput,
   type LinearCreateIssueResult,
   type LinearTransport,
-} from './linear.js';
+} from './linear';
 
 export interface Env extends TelemetryEnv, AllowlistEnv {
   readonly GAME_ROOM: DurableObjectNamespace<GameRoom>;

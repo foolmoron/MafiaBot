@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
-import { createSentryErrorReporter, parseSentryDsn } from './sentry.js';
-import { createMemoryTelemetry } from './telemetry.js';
+import { createSentryErrorReporter, parseSentryDsn } from './sentry';
+import { createMemoryTelemetry } from './telemetry';
 
 describe('sentry error reporter', () => {
   it('parses valid Sentry DSNs and rejects invalid ones', () => {

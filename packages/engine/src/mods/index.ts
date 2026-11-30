@@ -1,9 +1,9 @@
-import type { ModDefinition } from '../core/types.js';
-import { bulletproofComponent, bulletproofMod } from './bulletproof.js';
-import { innoComponent, innoMod } from './inno.js';
-import { masonComponent, masonMod } from './mason.js';
-import { millerComponent, millerMod } from './miller.js';
-import { twoShotComponent, twoShotMod } from './two-shot.js';
+import type { ModDefinition } from '../core/types';
+import { bulletproofComponent, bulletproofMod } from './bulletproof';
+import { innoComponent, innoMod } from './inno';
+import { masonComponent, masonMod } from './mason';
+import { millerComponent, millerMod } from './miller';
+import { twoShotComponent, twoShotMod } from './two-shot';
 
 export {
   bulletproofComponent,

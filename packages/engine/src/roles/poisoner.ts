@@ -1,6 +1,6 @@
-import type { RoleId, RoleDefinition } from '../core/types.js';
-import { ammoComponent } from '../components/ammo.js';
-import { singleTargetComponent } from '../components/target.js';
+import type { RoleId, RoleDefinition } from '../core/types';
+import { ammoComponent } from '../components/ammo';
+import { singleTargetComponent } from '../components/target';
 
 export const poisonerRole: RoleDefinition = {
   id: 'poisoner' as RoleId,

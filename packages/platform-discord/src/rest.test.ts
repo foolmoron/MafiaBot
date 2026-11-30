@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { createDiscordChannelService, DiscordApiError, DiscordRateLimitError } from './index.js';
+import { createDiscordChannelService, DiscordApiError, DiscordRateLimitError } from './index';
 
 describe('createDiscordChannelService REST 429 & error handling', () => {
   it('retries on 429 with numeric Retry-After header and succeeds', async () => {
