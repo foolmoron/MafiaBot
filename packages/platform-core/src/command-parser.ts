@@ -109,6 +109,13 @@ export function parseSlashCommand(
       return { kind: 'command', command: { type: 'info.role' } };
     case 'help':
       return { kind: 'command', command: { type: 'info.help' } };
+    case 'feedback': {
+      const description = args.join(' ').trim();
+      if (!description) {
+        return { kind: 'error', message: 'Usage: /feedback <description>' };
+      }
+      return { kind: 'command', command: { type: 'feedback.submit', description } };
+    }
     default:
       return {
         kind: 'error',

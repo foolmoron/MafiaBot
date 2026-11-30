@@ -1,11 +1,14 @@
 import { z } from 'zod';
 import {
   PHASES,
+  type EngineEvent,
   type FactionId,
   type GameId,
   type GameState,
   type ModId,
   type PlayerId,
+  type RecordedInput,
+  type RoleAssignment,
   type RoleId,
 } from './types.js';
 
@@ -57,8 +60,81 @@ const killIntentSchema = z.object({
   reason: z.string(),
 });
 
+export const roleAssignmentSchema = z.object({
+  playerId: playerIdSchema,
+  factionId: factionIdSchema,
+  roleId: roleIdSchema,
+  modIds: z.array(modIdSchema).exactOptional(),
+}) satisfies z.ZodType<RoleAssignment>;
+
+export const engineEventSchema = z.discriminatedUnion('type', [
+  z.object({
+    type: z.literal('player.join'),
+    playerId: playerIdSchema,
+    name: z.string(),
+    timestampMs: z.number(),
+  }),
+  z.object({
+    type: z.literal('player.leave'),
+    playerId: playerIdSchema,
+    timestampMs: z.number(),
+  }),
+  z.object({
+    type: z.literal('game.start'),
+    assignments: z.array(roleAssignmentSchema),
+    requireConfirm: z.boolean().exactOptional(),
+    timestampMs: z.number(),
+  }),
+  z.object({
+    type: z.literal('player.confirm'),
+    playerId: playerIdSchema,
+    timestampMs: z.number(),
+  }),
+  z.object({
+    type: z.literal('vote.cast'),
+    voterId: playerIdSchema,
+    targetId: z.union([z.literal('NO_LYNCH'), playerIdSchema]),
+    timestampMs: z.number(),
+  }),
+  z.object({
+    type: z.literal('vote.remove'),
+    voterId: playerIdSchema,
+    timestampMs: z.number(),
+  }),
+  z.object({
+    type: z.literal('night.action'),
+    actorId: playerIdSchema,
+    targetIds: z.array(playerIdSchema),
+    timestampMs: z.number(),
+  }),
+  z.object({
+    type: z.literal('night.cancel'),
+    actorId: playerIdSchema,
+    timestampMs: z.number(),
+  }),
+  z.object({
+    type: z.literal('night.none'),
+    actorId: playerIdSchema,
+    timestampMs: z.number(),
+  }),
+  z.object({
+    type: z.literal('phase.timeout'),
+    timestampMs: z.number(),
+  }),
+]) satisfies z.ZodType<EngineEvent>;
+
+export const recordedInputSchema = engineEventSchema satisfies z.ZodType<RecordedInput>;
+
+export const nonEmptyVersionSchema = z
+  .string()
+  .min(1)
+  .refine((v) => v.trim().length > 0, 'Game version must be a non-empty string');
+
 export const gameStateSchema = z.object({
   id: gameIdSchema,
+  version: nonEmptyVersionSchema.default('dev'),
+  rngSeed: z.number().int().nonnegative().default(0),
+  rngState: z.number().int().nonnegative().default(0),
   phase: z.enum(PHASES),
   day: z.number(),
   hostId: playerIdSchema.exactOptional(),
@@ -72,6 +148,7 @@ export const gameStateSchema = z.object({
   ),
   nightActions: z.array(nightActionSchema),
   pendingKills: z.array(killIntentSchema),
+  inputs: z.array(recordedInputSchema).default([]),
   winners: z.array(playerIdSchema).exactOptional(),
   winningFactionIds: z.array(factionIdSchema).exactOptional(),
 }) satisfies z.ZodType<GameState>;

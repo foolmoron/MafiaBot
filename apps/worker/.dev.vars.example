@@ -6,3 +6,18 @@ DISCORD_APPLICATION_ID=
 # Optional: Sentry DSN for 100% error reporting (no-ops when unset)
 SENTRY_DSN=
 ENVIRONMENT=local
+
+# IP allowlist
+ALLOWLIST_ENABLED=false
+IP_ALLOWLIST=203.0.113.10,198.51.100.25
+
+# Game version & IP+username identity salt
+GAME_VERSION=dev
+IDENTITY_SALT=
+
+# Linear feedback integration
+LINEAR_API_KEY=
+LINEAR_TEAM_ID=
+LINEAR_PROJECT_ID=
+LINEAR_FEEDBACK_LABEL=feedback
+LINEAR_FEEDBACK_LABEL_ID=

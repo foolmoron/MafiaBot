@@ -92,6 +92,9 @@ export interface RoleAssignment {
 
 export interface GameState {
   readonly id: GameId;
+  readonly version: string;
+  readonly rngSeed: number;
+  readonly rngState: number;
   readonly phase: Phase;
   readonly day: number;
   readonly hostId?: PlayerId;
@@ -100,6 +103,7 @@ export interface GameState {
   readonly voteHistory: readonly DayVoteRecord[];
   readonly nightActions: readonly NightAction[];
   readonly pendingKills: readonly KillIntent[];
+  readonly inputs: readonly RecordedInput[];
   readonly winners?: readonly PlayerId[];
   readonly winningFactionIds?: readonly FactionId[];
 }
@@ -158,6 +162,8 @@ export type EngineEvent =
       readonly type: 'phase.timeout';
       readonly timestampMs: number;
     };
+
+export type RecordedInput = EngineEvent;
 
 export interface FactionDefinition {
   readonly id: FactionId;

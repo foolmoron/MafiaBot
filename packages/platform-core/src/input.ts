@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { feedbackAttachmentSchema, feedbackContextSchema } from './feedback.js';
 import type { PlatformChannelId, PlatformId, PlatformUserId } from './types.js';
 
 export const inputCommandSchema = z.discriminatedUnion('type', [
@@ -17,6 +18,13 @@ export const inputCommandSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('info.players') }),
   z.object({ type: z.literal('info.role') }),
   z.object({ type: z.literal('info.help') }),
+  z.object({
+    type: z.literal('feedback.submit'),
+    description: z.string().trim().min(1).max(4000),
+    screenshot: feedbackAttachmentSchema.nullable().optional(),
+    version: z.string().trim().min(1).max(128).optional(),
+    context: feedbackContextSchema.optional(),
+  }),
 ]);
 
 export type InputCommand = z.infer<typeof inputCommandSchema>;

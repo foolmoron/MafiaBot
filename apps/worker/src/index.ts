@@ -1,6 +1,8 @@
 import { Hono } from 'hono';
 import { createDiscordAdapter } from '@mafiabot/platform-discord';
+import { ipAllowlistMiddleware, isAllowlistEnabled, type AllowlistEnv } from './allowlist.js';
 import type { GameRoom } from './game-room.js';
+import { FixedWindowRateLimiter, httpRateLimitMiddleware } from './rate-limit.js';
 import {
   telemetryMiddleware,
   type TelemetryEnv,
@@ -8,13 +10,34 @@ import {
 } from './telemetry/index.js';
 
 export { GameRoom } from './game-room.js';
+export { IP_ALLOWLIST, extractClientIp, isIpAllowed } from './allowlist.js';
+export { deriveIpUsernamePlayerId } from './identity.js';
+export { FixedWindowRateLimiter, FREE_TIER_LIMITS } from './rate-limit.js';
+export {
+  createLinearGraphqlTransport,
+  formatFeedbackIssue,
+  submitFeedbackToLinear,
+  type LinearConfig,
+  type LinearCreateIssueInput,
+  type LinearCreateIssueResult,
+  type LinearTransport,
+} from './linear.js';
 
-export interface Env extends TelemetryEnv {
+export interface Env extends TelemetryEnv, AllowlistEnv {
   readonly GAME_ROOM: DurableObjectNamespace<GameRoom>;
   readonly ASSETS?: Fetcher;
   readonly DISCORD_PUBLIC_KEY?: string;
   readonly DISCORD_BOT_TOKEN?: string;
+  readonly GAME_VERSION?: string;
+  readonly IDENTITY_SALT?: string;
+  readonly LINEAR_API_KEY?: string;
+  readonly LINEAR_TEAM_ID?: string;
+  readonly LINEAR_PROJECT_ID?: string;
+  readonly LINEAR_FEEDBACK_LABEL?: string;
+  readonly LINEAR_FEEDBACK_LABEL_ID?: string;
 }
+
+export const httpRateLimiter = new FixedWindowRateLimiter();
 
 const SHORTCODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 
@@ -32,6 +55,20 @@ function generateRoomCode(length = 4): string {
 const app = new Hono<{ Bindings: Env; Variables: TelemetryVariables }>();
 
 app.use('*', telemetryMiddleware());
+app.use('*', ipAllowlistMiddleware());
+app.use('*', httpRateLimitMiddleware(httpRateLimiter));
+
+app.onError((err, c) => {
+  const telemetry = c.get('telemetry');
+  telemetry.logger.error('Unhandled worker error', { error: err.message });
+  return c.json(
+    {
+      code: 'INTERNAL_ERROR',
+      message: 'An unexpected server error occurred.',
+    },
+    500,
+  );
+});
 
 app.get('/health', (c) => c.json({ ok: true }));
 
@@ -66,6 +103,13 @@ app.post('/interactions/discord', async (c) => {
       ephemeral: result.ephemeral ?? true,
     };
   });
+});
+
+app.all('*', async (c) => {
+  if (isAllowlistEnabled(c.env) && c.env.ASSETS) {
+    return c.env.ASSETS.fetch(c.req.raw);
+  }
+  return c.notFound();
 });
 
 export default app;

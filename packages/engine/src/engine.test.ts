@@ -30,7 +30,7 @@ function runSteps(
   const allEffects: GameEffect[] = [];
   let lastEffects: readonly GameEffect[] = [];
   for (const event of events) {
-    const res = reduce(state, event, defaultRegistry, { nextRandomInt: () => 0 });
+    const res = reduce(state, event, defaultRegistry);
     state = res.state;
     lastEffects = res.effects;
     allEffects.push(...res.effects);

@@ -2,6 +2,7 @@ import { useNavigate, useParams } from '@solidjs/router';
 import { createEffect, createSignal, type JSX } from 'solid-js';
 import { BuddyListSidebar } from '../components/BuddyListSidebar.js';
 import { ChatWindow } from '../components/ChatWindow.js';
+import { FeedbackDialog } from '../components/FeedbackDialog.js';
 import { ShareRoomDialog } from '../components/ShareRoomDialog.js';
 import { Button } from '../components/ui/button.js';
 import { XpDialog } from '../components/ui/dialog.js';
@@ -10,6 +11,7 @@ import {
   getStoredScreenName,
   setStoredScreenName,
 } from '../lib/session.js';
+import { createWebClientAdapter, type WebFeedbackInput } from '../lib/web-adapter.js';
 import { createRoomWsClient } from '../lib/ws-transport.js';
 
 export function Room(): JSX.Element {
@@ -23,6 +25,16 @@ export function Room(): JSX.Element {
   const [screenName, setScreenName] = createSignal(getStoredScreenName());
   const [nameInput, setNameInput] = createSignal(getStoredScreenName());
   const [shareOpen, setShareOpen] = createSignal(false);
+  const [feedbackOpen, setFeedbackOpen] = createSignal(false);
+
+  const webAdapter = createWebClientAdapter({
+    submitFeedback: ws.submitFeedback,
+  });
+
+  const handleSubmitFeedback = async (input: WebFeedbackInput) => {
+    const submission = await webAdapter.feedback.collectFeedback(input);
+    return webAdapter.feedback.submitFeedback(submission);
+  };
 
   const needsName = () => screenName().trim().length === 0;
 
@@ -80,6 +92,26 @@ export function Room(): JSX.Element {
       />
 
       <ShareRoomDialog open={shareOpen()} onOpenChange={setShareOpen} roomCode={roomCode()} />
+
+      <FeedbackDialog
+        open={feedbackOpen()}
+        onOpenChange={setFeedbackOpen}
+        roomCode={roomCode()}
+        channelId={ws.activeChannelId()}
+        game={ws.game()}
+        self={ws.self()}
+        onSubmitFeedback={handleSubmitFeedback}
+      />
+
+      <div class="fixed right-3 bottom-3 z-20">
+        <Button
+          type="button"
+          onClick={() => setFeedbackOpen(true)}
+          data-testid="open-feedback-button"
+        >
+          Feedback
+        </Button>
+      </div>
 
       <XpDialog
         open={needsName()}

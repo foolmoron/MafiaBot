@@ -3,6 +3,8 @@ import {
   type ChannelView,
   type ChatMessageView,
   type ClientMessage,
+  type FeedbackReceipt,
+  type FeedbackSubmission,
   type InputCommand,
   type PublicGameView,
   type SelfPlayerView,
@@ -27,10 +29,12 @@ export interface RoomWsClient {
   readonly messagesByChannel: () => Readonly<Record<string, readonly ChatMessageView[]>>;
   readonly unreadByChannel: () => Readonly<Record<string, number>>;
   readonly lastError: () => string | null;
+  readonly lastFeedbackReceipt: () => FeedbackReceipt | null;
   readonly connect: (roomId: string, token: string, name: string) => void;
   readonly disconnect: () => void;
   readonly sendChat: (channelId: string, text: string) => void;
   readonly sendCommand: (channelId: string, command: InputCommand) => void;
+  readonly submitFeedback: (submission: FeedbackSubmission) => Promise<FeedbackReceipt>;
   readonly setActiveChannel: (channelId: string) => void;
 }
 
@@ -41,6 +45,7 @@ export function createRoomWsClient(): RoomWsClient {
   let reconnectTimer: number | undefined;
   let currentParams: { roomId: string; token: string; name: string } | null = null;
   let intentionalClose = false;
+  let pendingFeedbackResolve: ((receipt: FeedbackReceipt) => void) | null = null;
 
   const clearReconnect = () => {
     if (reconnectTimer !== undefined) {
@@ -98,6 +103,15 @@ export function createRoomWsClient(): RoomWsClient {
       if (!parsed.success) {
         return;
       }
+      if (parsed.data.type === 'feedback.ack' && pendingFeedbackResolve) {
+        const resolve = pendingFeedbackResolve;
+        pendingFeedbackResolve = null;
+        resolve(parsed.data.receipt);
+      } else if (parsed.data.type === 'error' && pendingFeedbackResolve) {
+        const resolve = pendingFeedbackResolve;
+        pendingFeedbackResolve = null;
+        resolve({ accepted: false, message: parsed.data.message });
+      }
       setState((prev) => applyServerMessage(prev, parsed.data));
     });
 
@@ -106,6 +120,14 @@ export function createRoomWsClient(): RoomWsClient {
         return;
       }
       socket = null;
+      if (pendingFeedbackResolve) {
+        const resolve = pendingFeedbackResolve;
+        pendingFeedbackResolve = null;
+        resolve({
+          accepted: false,
+          message: 'Connection lost while submitting feedback.',
+        });
+      }
       setState((prev) => setConnectionStatus(prev, 'disconnected'));
       if (!intentionalClose && currentParams) {
         const params = currentParams;
@@ -148,6 +170,19 @@ export function createRoomWsClient(): RoomWsClient {
     sendPayload({ type: 'command', channelId, command });
   };
 
+  const submitFeedback = (submission: FeedbackSubmission): Promise<FeedbackReceipt> => {
+    if (!socket || socket.readyState !== WebSocket.OPEN) {
+      return Promise.resolve({
+        accepted: false,
+        message: 'Not connected to room.',
+      });
+    }
+    return new Promise<FeedbackReceipt>((resolve) => {
+      pendingFeedbackResolve = resolve;
+      sendPayload({ type: 'feedback.submit', submission });
+    });
+  };
+
   const setActiveChannel = (channelId: string) => {
     setState((prev) => selectChannel(prev, channelId));
   };
@@ -165,10 +200,12 @@ export function createRoomWsClient(): RoomWsClient {
     messagesByChannel: () => state().messagesByChannel,
     unreadByChannel: () => state().unreadByChannel,
     lastError: () => state().lastError,
+    lastFeedbackReceipt: () => state().lastFeedbackReceipt,
     connect,
     disconnect,
     sendChat,
     sendCommand,
+    submitFeedback,
     setActiveChannel,
   };
 }

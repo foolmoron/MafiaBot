@@ -28,4 +28,26 @@
       "new_sqlite_classes": ["GameRoom"],
     },
   ],
+  "env": {
+    "dev": {
+      "name": "mafiabot-worker-dev",
+      "vars": {
+        "LINEAR_FEEDBACK_LABEL": "feedback",
+      },
+      "assets": {
+        "directory": "../web/dist",
+        "binding": "ASSETS",
+        "not_found_handling": "single-page-application",
+        "run_worker_first": true,
+      },
+      "durable_objects": {
+        "bindings": [
+          {
+            "name": "GAME_ROOM",
+            "class_name": "GameRoom",
+          },
+        ],
+      },
+    },
+  },
 }

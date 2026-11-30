@@ -1,6 +1,7 @@
 import type {
   ChannelView,
   ChatMessageView,
+  FeedbackReceipt,
   PublicGameView,
   SelfPlayerView,
   ServerMessage,
@@ -17,6 +18,7 @@ export interface RoomState {
   readonly messagesByChannel: Readonly<Record<string, readonly ChatMessageView[]>>;
   readonly unreadByChannel: Readonly<Record<string, number>>;
   readonly lastError: string | null;
+  readonly lastFeedbackReceipt: FeedbackReceipt | null;
 }
 
 export function createInitialRoomState(): RoomState {
@@ -29,6 +31,7 @@ export function createInitialRoomState(): RoomState {
     messagesByChannel: {},
     unreadByChannel: {},
     lastError: null,
+    lastFeedbackReceipt: null,
   };
 }
 
@@ -92,11 +95,21 @@ export function applyServerMessage(state: RoomState, message: ServerMessage): Ro
         unreadByChannel: nextUnreadByChannel,
       };
     }
-    case 'error':
+    case 'feedback.ack':
       return {
         ...state,
-        lastError: message.message,
+        lastFeedbackReceipt: message.receipt,
       };
+    case 'error': {
+      const errorText =
+        message.code === 'RATE_LIMITED' && message.retryAfterMs !== undefined
+          ? `${message.message} (retry in ${String(Math.max(1, Math.ceil(message.retryAfterMs / 1000)))}s)`
+          : message.message;
+      return {
+        ...state,
+        lastError: errorText,
+      };
+    }
     case 'pong':
       return state;
   }

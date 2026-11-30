@@ -10,9 +10,12 @@ import {
 } from './index.js';
 
 describe('createGameRoom', () => {
-  it('initializes a game in the lobby phase', () => {
+  it('initializes a game in the lobby phase with default version and empty inputs', () => {
     expect(createGameRoom('game-1')).toEqual({
       id: 'game-1',
+      version: 'dev',
+      rngSeed: 0,
+      rngState: 0,
       phase: 'lobby',
       day: 0,
       players: [],
@@ -20,7 +23,19 @@ describe('createGameRoom', () => {
       voteHistory: [],
       nightActions: [],
       pendingKills: [],
+      inputs: [],
     });
+  });
+
+  it('stores an explicit version and rejects blank versions', () => {
+    const room = createGameRoom('game-2', 'abc1234');
+    expect(room.version).toBe('abc1234');
+    expect(room.inputs).toEqual([]);
+
+    expect(() => createGameRoom('game-3', '')).toThrow('Game version must be a non-empty string');
+    expect(() => createGameRoom('game-4', '   \t\n  ')).toThrow(
+      'Game version must be a non-empty string',
+    );
   });
 });
 

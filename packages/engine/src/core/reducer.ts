@@ -10,6 +10,7 @@ import {
 } from './blocks.js';
 import { type HookContext, type ResolvedRole, resolveRole } from '../components/types.js';
 import type { GameEffect } from './effects.js';
+import { recordedInputSchema } from './schema.js';
 import type {
   ChannelId,
   EngineEvent,
@@ -22,6 +23,7 @@ import type {
   PlayerId,
   PlayerState,
   ProtectIntent,
+  RecordedInput,
   RoleAssignment,
   RoleId,
   Vote,
@@ -30,10 +32,6 @@ import type {
 export interface ReduceResult {
   readonly state: GameState;
   readonly effects: readonly GameEffect[];
-}
-
-export interface ReduceOptions {
-  readonly nextRandomInt?: (maxExclusive: number) => number;
 }
 
 export function mainChannelId(gameId: GameId): ChannelId {
@@ -48,9 +46,34 @@ export function groupChannelId(gameId: GameId, groupKey: string): ChannelId {
   return `game:${gameId}:group:${groupKey}` as ChannelId;
 }
 
-export function createGameRoom(id: string): GameState {
+export interface ReplayGameOptions {
+  readonly roomId: string;
+  readonly version?: string;
+  readonly rngSeed?: number;
+  readonly registry: GameRegistry;
+}
+
+function stepMulberry32(rngState: number): {
+  readonly unitFloat: number;
+  readonly nextState: number;
+} {
+  const nextState = (rngState + 0x6d2b79f5) >>> 0;
+  let t = Math.imul(nextState ^ (nextState >>> 15), 1 | nextState);
+  t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+  const unitFloat = ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  return { unitFloat, nextState };
+}
+
+export function createGameRoom(id: string, version = 'dev', seed = 0): GameState {
+  if (version.trim().length === 0) {
+    throw new Error('Game version must be a non-empty string');
+  }
+  const normalizedSeed = seed >>> 0;
   return {
     id: id as GameId,
+    version,
+    rngSeed: normalizedSeed,
+    rngState: normalizedSeed,
     phase: 'lobby',
     day: 0,
     players: [],
@@ -58,6 +81,7 @@ export function createGameRoom(id: string): GameState {
     voteHistory: [],
     nightActions: [],
     pendingKills: [],
+    inputs: [],
   };
 }
 
@@ -610,12 +634,17 @@ function areAllNightActionsComplete(m: MutableContext): boolean {
   return true;
 }
 
-export function reduce(
-  state: GameState,
-  event: EngineEvent,
-  registry: GameRegistry,
-  options?: ReduceOptions,
-): ReduceResult {
+export function reduce(state: GameState, event: EngineEvent, registry: GameRegistry): ReduceResult {
+  let rngState = state.rngState >>> 0;
+  const nextRandomInt = (maxExclusive: number): number => {
+    if (!Number.isInteger(maxExclusive) || maxExclusive <= 0) {
+      throw new Error(`maxExclusive must be a positive integer, got ${maxExclusive}`);
+    }
+    const stepped = stepMulberry32(rngState);
+    rngState = stepped.nextState;
+    return Math.floor(stepped.unitFloat * maxExclusive);
+  };
+
   const m: MutableContext = {
     state,
     players: [...state.players],
@@ -626,11 +655,7 @@ export function reduce(
     effects: [],
     killCounter: 0,
     registry,
-    nextRandomInt:
-      options?.nextRandomInt ??
-      (() => {
-        throw new Error('nextRandomInt must be injected in ReduceOptions for random actions');
-      }),
+    nextRandomInt,
   };
 
   switch (event.type) {
@@ -877,10 +902,42 @@ export function reduce(
   return {
     state: {
       ...m.state,
+      rngState,
       players: m.players,
       nightActions: m.nightActions,
       pendingKills: m.pendingKills,
+      inputs: [...m.state.inputs, event],
     },
     effects: m.effects,
   };
+}
+
+export function replayGame(
+  inputs: readonly RecordedInput[],
+  options: ReplayGameOptions,
+): GameState {
+  let state = createGameRoom(options.roomId, options.version, options.rngSeed);
+
+  for (let i = 0; i < inputs.length; i += 1) {
+    const parsed = recordedInputSchema.safeParse(inputs[i]);
+    if (!parsed.success) {
+      throw new Error(`Invalid recorded input at index ${i}: ${parsed.error.message}`, {
+        cause: parsed.error,
+      });
+    }
+
+    const result = reduce(state, parsed.data, options.registry);
+    state = result.state;
+  }
+
+  return state;
+}
+
+export function replayFromState(state: GameState, registry: GameRegistry): GameState {
+  return replayGame(state.inputs, {
+    roomId: state.id,
+    version: state.version,
+    rngSeed: state.rngSeed,
+    registry,
+  });
 }

@@ -28,6 +28,8 @@ import {
   type ChannelService,
   type ChannelView,
   type ChatMessageView,
+  type FeedbackReceipt,
+  type FeedbackSubmission,
   type InputCommand,
   type InputDispatchResult,
   type InputEvent,
@@ -43,6 +45,10 @@ import {
 import { createDiscordChannelService, createDiscordRenderer } from '@mafiabot/platform-discord';
 import { isObj } from '@mafiabot/utils';
 import { z } from 'zod';
+import { extractClientIp } from './allowlist.js';
+import { deriveIpUsernamePlayerId } from './identity.js';
+import { submitFeedbackToLinear, type LinearTransport } from './linear.js';
+import { FixedWindowRateLimiter, FREE_TIER_LIMITS } from './rate-limit.js';
 
 const stateRowSchema = z.object({
   state: z.string(),
@@ -79,6 +85,7 @@ const sessionAttachmentSchema = z.object({
   playerId: z.string(),
   name: z.string(),
   roomId: z.string(),
+  clientIp: z.string().default('127.0.0.1'),
 });
 
 const renderBlocksArraySchema = z.array(renderBlockSchema);
@@ -118,6 +125,8 @@ function extractDmPlayerId(logicalId: string, gameId: string): string | null {
 }
 
 export class GameRoom extends DurableObject {
+  private readonly wsRateLimiter = new FixedWindowRateLimiter();
+
   constructor(ctx: DurableObjectState, env: Cloudflare.Env) {
     super(ctx, env);
     this.ctx.storage.sql.exec(`
@@ -152,6 +161,12 @@ export class GameRoom extends DurableObject {
       );
       CREATE INDEX IF NOT EXISTS idx_room_messages_channel_time
         ON room_messages (channel_id, timestamp_ms);
+      CREATE TABLE IF NOT EXISTS room_feedback (
+        id TEXT PRIMARY KEY,
+        payload_json TEXT NOT NULL,
+        ticket_id TEXT,
+        created_at_ms INTEGER NOT NULL
+      );
     `);
     this.ensureChannel(MAIN_CHANNEL_ID, 'main', 'Town');
   }
@@ -162,8 +177,23 @@ export class GameRoom extends DurableObject {
       return new Response('Expected WebSocket upgrade', { status: 426 });
     }
 
+    if (this.ctx.getWebSockets().length >= FREE_TIER_LIMITS.maxWsConnectionsPerRoom) {
+      return new Response(
+        JSON.stringify({
+          code: 'RATE_LIMITED',
+          message: 'Room connection limit reached.',
+          retryAfterMs: 10_000,
+        }),
+        {
+          status: 429,
+          headers: { 'Content-Type': 'application/json', 'Retry-After': '10' },
+        },
+      );
+    }
+
     const url = new URL(request.url);
     const roomId = url.searchParams.get('roomId') ?? this.ctx.id.toString();
+    const clientIp = extractClientIp(request);
 
     const pair = new WebSocketPair();
     const client = pair[0];
@@ -174,12 +204,27 @@ export class GameRoom extends DurableObject {
       playerId: '',
       name: '',
       roomId,
+      clientIp,
     } satisfies SessionAttachment);
 
     return new Response(null, { status: 101, webSocket: client });
   }
 
   override async webSocketMessage(ws: WebSocket, rawMessage: string | ArrayBuffer): Promise<void> {
+    const byteLength =
+      typeof rawMessage === 'string'
+        ? new TextEncoder().encode(rawMessage).byteLength
+        : rawMessage.byteLength;
+
+    if (byteLength > FREE_TIER_LIMITS.maxWsFeedbackPayloadBytes) {
+      this.sendToSocket(ws, {
+        type: 'error',
+        code: 'PAYLOAD_TOO_LARGE',
+        message: 'Message payload exceeds maximum allowed size.',
+      });
+      return;
+    }
+
     const text = typeof rawMessage === 'string' ? rawMessage : new TextDecoder().decode(rawMessage);
 
     let parsedJson: unknown;
@@ -205,6 +250,15 @@ export class GameRoom extends DurableObject {
     }
 
     const msg = parsed.data;
+    if (msg.type !== 'feedback.submit' && byteLength > FREE_TIER_LIMITS.maxWsPayloadBytes) {
+      this.sendToSocket(ws, {
+        type: 'error',
+        code: 'PAYLOAD_TOO_LARGE',
+        message: 'Message payload exceeds maximum allowed size.',
+      });
+      return;
+    }
+
     if (msg.type === 'ping') {
       this.sendToSocket(ws, { type: 'pong' });
       return;
@@ -213,11 +267,17 @@ export class GameRoom extends DurableObject {
     const currentAttachment = this.getAttachment(ws);
 
     if (msg.type === 'auth') {
-      const publicPlayerId = this.resolveOrCreatePlayerId(msg.token);
+      const clientIp = currentAttachment?.clientIp ?? '127.0.0.1';
+      const publicPlayerId = await deriveIpUsernamePlayerId(
+        clientIp,
+        msg.name,
+        this.env.IDENTITY_SALT,
+      );
       const nextAttachment: SessionAttachment = {
         playerId: publicPlayerId,
         name: msg.name,
         roomId: currentAttachment?.roomId ?? this.ctx.id.toString(),
+        clientIp,
       };
       ws.serializeAttachment(nextAttachment);
       this.ensureDmChannel(publicPlayerId);
@@ -232,6 +292,40 @@ export class GameRoom extends DurableObject {
         code: 'UNAUTHENTICATED',
         message: 'Send an auth message before interacting with the room',
       });
+      return;
+    }
+
+    const msgLimit = this.wsRateLimiter.check(
+      `ws:${currentAttachment.playerId}`,
+      FREE_TIER_LIMITS.wsMessage,
+    );
+    if (!msgLimit.allowed) {
+      this.sendToSocket(ws, {
+        type: 'error',
+        code: 'RATE_LIMITED',
+        message: 'You are sending messages too quickly. Please wait a moment.',
+        retryAfterMs: msgLimit.retryAfterMs,
+      });
+      return;
+    }
+
+    if (msg.type === 'feedback.submit') {
+      const fbLimit = this.wsRateLimiter.check(
+        `fb:${currentAttachment.playerId}`,
+        FREE_TIER_LIMITS.wsFeedback,
+      );
+      if (!fbLimit.allowed) {
+        this.sendToSocket(ws, {
+          type: 'error',
+          code: 'RATE_LIMITED',
+          message: 'Feedback rate limit reached. Please try again later.',
+          retryAfterMs: fbLimit.retryAfterMs,
+        });
+        return;
+      }
+
+      const receipt = await this.submitFeedback(msg.submission, currentAttachment);
+      this.sendToSocket(ws, { type: 'feedback.ack', receipt });
       return;
     }
 
@@ -271,7 +365,10 @@ export class GameRoom extends DurableObject {
     const row: unknown = rows[0];
 
     if (row === undefined) {
-      const gameRoom = createGameRoom(this.ctx.id.toString());
+      const version = this.env.GAME_VERSION?.trim() || 'dev';
+      const seedBytes = new Uint32Array(1);
+      crypto.getRandomValues(seedBytes);
+      const gameRoom = createGameRoom(this.ctx.id.toString(), version, seedBytes[0] ?? 0);
       this.ctx.storage.sql.exec(
         'INSERT INTO room_state (id, state) VALUES (1, ?)',
         JSON.stringify(gameRoom),
@@ -303,6 +400,57 @@ export class GameRoom extends DurableObject {
     }
 
     return stateResult.data;
+  }
+
+  async submitFeedback(
+    submission: FeedbackSubmission,
+    session?: SessionAttachment,
+    transport?: LinearTransport,
+  ): Promise<FeedbackReceipt> {
+    const state = this.getState();
+    const enriched: FeedbackSubmission = {
+      ...submission,
+      version: state.version,
+      gameState: state,
+      context: {
+        ...submission.context,
+        roomId: submission.context.roomId ?? session?.roomId ?? this.ctx.id.toString(),
+        userId: submission.context.userId ?? session?.playerId,
+        userName: submission.context.userName ?? session?.name,
+      },
+    };
+
+    let receipt: FeedbackReceipt;
+    try {
+      receipt = await submitFeedbackToLinear(
+        enriched,
+        {
+          apiKey: this.env.LINEAR_API_KEY,
+          teamId: this.env.LINEAR_TEAM_ID,
+          projectId: this.env.LINEAR_PROJECT_ID,
+          labelName: this.env.LINEAR_FEEDBACK_LABEL,
+          labelId: this.env.LINEAR_FEEDBACK_LABEL_ID,
+        },
+        transport,
+      );
+    } catch (error) {
+      const msg = error instanceof Error ? error.message : 'Unknown error';
+      receipt = {
+        accepted: false,
+        message: `Failed to create Linear ticket: ${msg}`,
+      };
+    }
+
+    const feedbackId = crypto.randomUUID();
+    this.ctx.storage.sql.exec(
+      'INSERT INTO room_feedback (id, payload_json, ticket_id, created_at_ms) VALUES (?, ?, ?, ?)',
+      feedbackId,
+      JSON.stringify(enriched),
+      receipt.ticketId ?? null,
+      Date.now(),
+    );
+
+    return receipt;
   }
 
   async dispatchInput(input: InputEvent): Promise<{
@@ -468,6 +616,31 @@ export class GameRoom extends DurableObject {
           effects: [],
         };
 
+      case 'feedback.submit': {
+        const submission: FeedbackSubmission = {
+          description: input.description,
+          screenshot: input.screenshot ?? null,
+          gameState: current,
+          version: input.version ?? current.version,
+          context: input.context ?? {
+            platform: input.platform,
+            roomId: current.id,
+            channelId: input.channelId,
+            userId: input.userId,
+            userName: input.userName,
+            timestampMs: input.timestampMs,
+          },
+        };
+        const receipt = await this.submitFeedback(submission);
+        return {
+          handled: true,
+          reply: receipt.ticketUrl ? `${receipt.message} (${receipt.ticketUrl})` : receipt.message,
+          ephemeral: true,
+          state: current,
+          effects: [],
+        };
+      }
+
       case 'info.players': {
         if (current.players.length === 0) {
           return {
@@ -629,9 +802,7 @@ export class GameRoom extends DurableObject {
     channelService: ChannelService | null,
     contextId?: string,
   ): Promise<{ state: GameState; effects: readonly GameEffect[] }> {
-    const result = reduce(current, engineEvent, defaultRegistry, {
-      nextRandomInt: (max) => Math.floor(Math.random() * max),
-    });
+    const result = reduce(current, engineEvent, defaultRegistry);
 
     this.ctx.storage.sql.exec(
       'UPDATE room_state SET state = ? WHERE id = 1',
@@ -1255,6 +1426,7 @@ export class GameRoom extends DurableObject {
 
     const game: PublicGameView = {
       id: state.id,
+      version: state.version,
       phase: state.phase,
       day: state.day,
       ...(state.hostId ? { hostId: state.hostId } : {}),

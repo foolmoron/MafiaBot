@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { InputEvent } from '@mafiabot/platform-core';
+import type { FeedbackSubmission, InputEvent } from '@mafiabot/platform-core';
 import {
   createDiscordAdapter,
   createDiscordChannelService,
@@ -113,6 +113,140 @@ describe('createDiscordAdapter', () => {
         timestampMs: 42000,
       },
     ]);
+  });
+
+  it('dispatches /mafia feedback with version and resolved screenshot attachment', async () => {
+    const { request, publicKeyHex } = await createSignedRequest({
+      type: 2,
+      guild_id: 'g-1',
+      channel_id: 'ch-123',
+      member: { user: { id: 'u-1', username: 'alice', global_name: 'Alice' } },
+      data: {
+        name: 'mafia',
+        options: [
+          {
+            name: 'feedback',
+            type: 1,
+            options: [
+              { name: 'description', type: 3, value: 'Vote counter stuck' },
+              { name: 'screenshot', type: 11, value: 'att-1' },
+            ],
+          },
+        ],
+        resolved: {
+          attachments: {
+            'att-1': {
+              id: 'att-1',
+              filename: 'vote.png',
+              content_type: 'image/png',
+              size: 512,
+              url: 'https://cdn.discordapp.com/vote.png',
+            },
+          },
+        },
+      },
+    });
+
+    const dispatched: InputEvent[] = [];
+    const adapter = createDiscordAdapter({
+      publicKey: publicKeyHex,
+      now: () => 55_000,
+      version: 'sha-feed',
+    });
+    const res = await adapter.handleIncoming(request, (event) => {
+      dispatched.push(event);
+      return Promise.resolve({ reply: 'Feedback received!', ephemeral: true });
+    });
+
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({
+      type: 4,
+      data: { content: 'Feedback received!', flags: 64 },
+    });
+    expect(dispatched).toHaveLength(1);
+    expect(dispatched[0]).toMatchObject({
+      type: 'feedback.submit',
+      platform: 'discord',
+      channelId: 'ch-123',
+      description: 'Vote counter stuck',
+      version: 'sha-feed',
+      screenshot: {
+        filename: 'vote.png',
+        contentType: 'image/png',
+        url: 'https://cdn.discordapp.com/vote.png',
+        sizeBytes: 512,
+      },
+    });
+  });
+
+  it('implements adapter.feedback tool with collectFeedback and submitFeedback', async () => {
+    const baseSubmission: FeedbackSubmission = {
+      description: '  Game stalled in lobby  ',
+      screenshot: null,
+      version: '  ',
+      context: {
+        platform: 'discord',
+        channelId: 'ch-1',
+        timestampMs: 1000,
+      },
+    };
+
+    const customHandler = vi.fn().mockResolvedValue({
+      accepted: true,
+      ticketId: 'ME-123',
+      ticketUrl: 'https://linear.app/foolmoron/issue/ME-123',
+      message: 'Created ticket ME-123',
+    });
+    const adapterWithHandler = createDiscordAdapter({
+      publicKey: '00',
+      version: 'commit-1',
+      submitFeedback: customHandler,
+    });
+
+    const collected = await adapterWithHandler.feedback.collectFeedback(baseSubmission);
+    expect(collected.description).toBe('Game stalled in lobby');
+    expect(collected.version).toBe('commit-1');
+
+    const receiptFromHandler = await adapterWithHandler.feedback.submitFeedback(baseSubmission);
+    expect(receiptFromHandler.ticketId).toBe('ME-123');
+    expect(customHandler).toHaveBeenCalledWith(collected);
+
+    await expect(
+      adapterWithHandler.feedback.collectFeedback({
+        ...baseSubmission,
+        description: '   ',
+      }),
+    ).rejects.toThrow('Feedback description must not be empty');
+
+    const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          accepted: true,
+          ticketId: 'ME-456',
+          message: 'Created via endpoint',
+        }),
+        { status: 201, headers: { 'Content-Type': 'application/json' } },
+      ),
+    );
+    const adapterWithEndpoint = createDiscordAdapter({
+      publicKey: '00',
+      version: 'commit-2',
+      feedbackEndpointUrl: 'https://worker.example.com/feedback',
+      fetchImpl: fetchMock,
+    });
+
+    const receiptFromEndpoint = await adapterWithEndpoint.feedback.submitFeedback(baseSubmission);
+    expect(receiptFromEndpoint).toEqual({
+      accepted: true,
+      ticketId: 'ME-456',
+      message: 'Created via endpoint',
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    const adapterWithoutTransport = createDiscordAdapter({ publicKey: '00' });
+    await expect(adapterWithoutTransport.feedback.submitFeedback(baseSubmission)).rejects.toThrow(
+      'Discord feedback submission requires submitFeedback handler or feedbackEndpointUrl',
+    );
   });
 });
 

@@ -1,7 +1,27 @@
 import { z } from 'zod';
 import { channelKindSchema } from './channel.js';
+import {
+  feedbackReceiptSchema,
+  feedbackSubmissionSchema,
+  type FeedbackReceipt,
+} from './feedback.js';
 import { inputCommandSchema } from './input.js';
 import { renderBlockSchema, type RenderBlock } from './renderer.js';
+
+export const WS_ERROR_CODES = [
+  'RATE_LIMITED',
+  'PAYLOAD_TOO_LARGE',
+  'FORBIDDEN',
+  'BAD_REQUEST',
+  'INTERNAL_ERROR',
+  'INVALID_JSON',
+  'INVALID_MESSAGE',
+  'UNAUTHENTICATED',
+  'CHANNEL_FORBIDDEN',
+  'CHANNEL_READ_ONLY',
+] as const;
+
+export type WsErrorCode = (typeof WS_ERROR_CODES)[number] | (string & {});
 
 export const GAME_PHASES = [
   'lobby',
@@ -35,7 +55,7 @@ export type CreateRoomResponse = z.infer<typeof createRoomResponseSchema>;
 export const clientMessageSchema = z.discriminatedUnion('type', [
   z.object({
     type: z.literal('auth'),
-    token: z.string().min(1).max(128),
+    token: z.string().min(1).max(128).optional(),
     name: z.string().trim().min(1).max(32),
   }),
   z.object({
@@ -47,6 +67,10 @@ export const clientMessageSchema = z.discriminatedUnion('type', [
     type: z.literal('command'),
     channelId: z.string().min(1).max(128).optional(),
     command: inputCommandSchema,
+  }),
+  z.object({
+    type: z.literal('feedback.submit'),
+    submission: feedbackSubmissionSchema,
   }),
   z.object({
     type: z.literal('ping'),
@@ -98,6 +122,7 @@ export type PublicVoteView = Readonly<z.infer<typeof publicVoteViewSchema>>;
 
 export const publicGameViewSchema = z.object({
   id: z.string(),
+  version: z.string().min(1).default('dev'),
   phase: gamePhaseSchema,
   day: z.number(),
   hostId: z.string().optional(),
@@ -109,6 +134,7 @@ export const publicGameViewSchema = z.object({
 
 export interface PublicGameView {
   readonly id: string;
+  readonly version?: string | undefined;
   readonly phase: GamePhase;
   readonly day: number;
   readonly hostId?: string | undefined;
@@ -169,9 +195,17 @@ export const serverMessageSchema = z.discriminatedUnion('type', [
     message: chatMessageViewSchema,
   }),
   z.object({
+    type: z.literal('feedback.ack'),
+    receipt: feedbackReceiptSchema,
+  }),
+  z.object({
     type: z.literal('error'),
-    code: z.string(),
+    code: z
+      .string()
+      .min(1)
+      .transform((code): WsErrorCode => code),
     message: z.string(),
+    retryAfterMs: z.number().nonnegative().optional(),
   }),
   z.object({
     type: z.literal('pong'),
@@ -198,9 +232,14 @@ export type ServerMessage =
       readonly message: ChatMessageView;
     }
   | {
+      readonly type: 'feedback.ack';
+      readonly receipt: FeedbackReceipt;
+    }
+  | {
       readonly type: 'error';
-      readonly code: string;
+      readonly code: WsErrorCode;
       readonly message: string;
+      readonly retryAfterMs?: number | undefined;
     }
   | {
       readonly type: 'pong';

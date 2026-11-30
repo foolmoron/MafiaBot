@@ -1,20 +1,37 @@
-name: Deploy Worker
+name: Deploy Worker (Reusable)
 
 on:
-  workflow_dispatch:
+  workflow_call:
     inputs:
       ref:
-        description: 'Commit SHA, branch, or tag to deploy (defaults to selected branch)'
+        description: 'Commit SHA, branch, or tag to deploy'
         required: false
         type: string
-
-concurrency:
-  group: deploy-worker
-  cancel-in-progress: false
+        default: ''
+      wrangler_env:
+        description: 'Wrangler environment name (empty for default prod)'
+        required: false
+        type: string
+        default: ''
+      allowlist_enabled:
+        description: 'Whether to enable IP allowlist on this deployment'
+        required: true
+        type: string
+      job_name:
+        description: 'Display name for the deploy job'
+        required: true
+        type: string
+    secrets:
+      CLOUDFLARE_API_TOKEN:
+        required: true
+      CLOUDFLARE_ACCOUNT_ID:
+        required: true
+      TURBO_TOKEN:
+        required: false
 
 jobs:
   deploy:
-    name: Deploy Cloudflare Worker
+    name: ${{ inputs.job_name }}
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -36,9 +53,9 @@ jobs:
         uses: actions/cache@v4
         with:
           path: .turbo
-          key: ${{ runner.os }}-turbo-${{ github.run_id }}
+          key: ${{ runner.os }}-turbo-${{ inputs.wrangler_env || 'prod' }}-${{ github.run_id }}
           restore-keys: |
-            ${{ runner.os }}-turbo-
+            ${{ runner.os }}-turbo-${{ inputs.wrangler_env || 'prod' }}-
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
@@ -61,3 +78,8 @@ jobs:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           workingDirectory: apps/worker
+          command: >-
+            deploy
+            ${{ inputs.wrangler_env != '' && format('--env {0}', inputs.wrangler_env) || '' }}
+            --var GAME_VERSION:${{ github.sha }}
+            --var ALLOWLIST_ENABLED:${{ inputs.allowlist_enabled }}

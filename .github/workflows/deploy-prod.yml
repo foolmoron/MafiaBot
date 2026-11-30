@@ -1,0 +1,24 @@
+name: Deploy Worker to Prod
+
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: 'Commit SHA, branch, or tag to deploy (defaults to selected branch)'
+        required: false
+        type: string
+
+concurrency:
+  group: deploy-worker-prod
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Deploy Worker to Prod
+    uses: ./.github/workflows/deploy-reusable.yml
+    with:
+      ref: ${{ inputs.ref || '' }}
+      wrangler_env: ''
+      allowlist_enabled: 'false'
+      job_name: Deploy Worker to Prod
+    secrets: inherit

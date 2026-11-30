@@ -1,0 +1,27 @@
+name: Deploy Worker to Dev
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: 'Commit SHA, branch, or tag to deploy (defaults to main)'
+        required: false
+        type: string
+
+concurrency:
+  group: deploy-worker-dev
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Deploy Worker to Dev
+    uses: ./.github/workflows/deploy-reusable.yml
+    with:
+      ref: ${{ inputs.ref || '' }}
+      wrangler_env: dev
+      allowlist_enabled: 'true'
+      job_name: Deploy Worker to Dev
+    secrets: inherit
