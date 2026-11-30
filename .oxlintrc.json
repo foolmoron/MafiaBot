@@ -39,6 +39,10 @@
       "error",
       { "considerDefaultExhaustiveForUnions": true }
     ],
+    "import/extensions": [
+      "error",
+      { "js": "never", "jsx": "never", "ts": "never", "tsx": "never" }
+    ],
     "import/no-unassigned-import": ["error", { "allow": ["**/*.css"] }],
     "curly": ["error", "all"],
     "no-empty": "error",
