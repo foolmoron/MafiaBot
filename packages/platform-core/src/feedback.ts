@@ -75,13 +75,3 @@ export interface FeedbackReceipt {
   readonly ticketUrl?: string | undefined;
   readonly message: string;
 }
-
-export interface PlatformFeedbackTool<TInput = FeedbackSubmission> {
-  collectFeedback(input: TInput): Promise<FeedbackSubmission>;
-  submitFeedback(submission: FeedbackSubmission): Promise<FeedbackReceipt>;
-}
-
-export interface PlatformClientAdapter<TFeedbackInput = FeedbackSubmission> {
-  readonly platform: PlatformId;
-  readonly feedback: PlatformFeedbackTool<TFeedbackInput>;
-}

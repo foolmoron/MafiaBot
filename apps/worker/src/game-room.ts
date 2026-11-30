@@ -617,6 +617,16 @@ export class GameRoom extends DurableObject {
         };
 
       case 'feedback.submit': {
+        const fbLimit = this.wsRateLimiter.check(`fb:${input.userId}`, FREE_TIER_LIMITS.wsFeedback);
+        if (!fbLimit.allowed) {
+          return {
+            handled: true,
+            reply: 'Feedback rate limit reached. Please try again later.',
+            ephemeral: true,
+            state: current,
+            effects: [],
+          };
+        }
         const submission: FeedbackSubmission = {
           description: input.description,
           screenshot: input.screenshot ?? null,

@@ -30,8 +30,8 @@
 - Web E2E tests (Playwright): `pnpm test:webe2e` (first-time setup: `pnpm --filter=@mafiabot/web exec playwright install chromium`)
 - Auto-fix formatting & lint: `pnpm lint:fix && pnpm format`
 - **Shell / Sandbox notes:**
-  - Non-interactive shells may not have NVM in `PATH`; if `node`/`pnpm` is missing, prepend `$HOME/.nvm/versions/node/<version>/bin` rather than skipping checks.
-  - `packageManager` pins `pnpm@12.23.0` (`~/Library/pnpm/.tools/`) and hard-links from `~/Library/pnpm/store/v11`. Always run mutating `pnpm` commands (`install`, `add`, `remove`, `update`), `apps/worker` tests (`workerd`/Miniflare loopback sockets), and Playwright E2E outside the sandbox (`BypassSandbox: true`). Never create manual `node_modules` symlinks as a workaround for `pnpm install`.
+  - Non-interactive Unix shells may not have NVM in `PATH`; if `node`/`pnpm` is missing, prepend `$HOME/.nvm/versions/node/<version>/bin` rather than skipping checks. On Windows, prefer `git grep` or PowerShell `Select-String` over `rg` if `rg` is not installed.
+  - Always run mutating `pnpm` commands (`install`, `add`, `remove`, `update`), `apps/worker` tests (`workerd`/Miniflare loopback sockets), and Playwright E2E outside the sandbox (`BypassSandbox: true`). Never create manual `node_modules` symlinks as a workaround for `pnpm install`. Fresh git worktrees need `pnpm install` (outside the sandbox) before running `oxlint` or `pnpm check`.
   - Pass `-w` when modifying workspace-root devDependencies (`pnpm add -D -w <pkg>`).
   - Dependency installs enforce `pnpm-workspace.yaml` supply-chain rules (`minimumReleaseAgeExclude` / `allowBuilds` / `catalog`)—check existing keys before editing.
   - Type-aware `oxlint` is enabled by default via `.oxlintrc.json` (`options.typeAware: true`) and requires built `dist/*.d.ts` (handled automatically by `pnpm check`).

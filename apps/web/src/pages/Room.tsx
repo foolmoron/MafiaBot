@@ -7,7 +7,7 @@ import { ShareRoomDialog } from '../components/ShareRoomDialog';
 import { Button } from '../components/ui/button';
 import { XpDialog } from '../components/ui/dialog';
 import { getOrCreateSessionToken, getStoredScreenName, setStoredScreenName } from '../lib/session';
-import { createWebClientAdapter, type WebFeedbackInput } from '../lib/web-adapter';
+import { buildWebFeedbackSubmission, type WebFeedbackInput } from '../lib/web-adapter';
 import { createRoomWsClient } from '../lib/ws-transport';
 
 export function Room(): JSX.Element {
@@ -23,14 +23,8 @@ export function Room(): JSX.Element {
   const [shareOpen, setShareOpen] = createSignal(false);
   const [feedbackOpen, setFeedbackOpen] = createSignal(false);
 
-  const webAdapter = createWebClientAdapter({
-    submitFeedback: ws.submitFeedback,
-  });
-
-  const handleSubmitFeedback = async (input: WebFeedbackInput) => {
-    const submission = await webAdapter.feedback.collectFeedback(input);
-    return webAdapter.feedback.submitFeedback(submission);
-  };
+  const handleSubmitFeedback = (input: WebFeedbackInput) =>
+    ws.submitFeedback(buildWebFeedbackSubmission(input));
 
   const needsName = () => screenName().trim().length === 0;
 

@@ -12,11 +12,9 @@ import {
   serverMessageSchema,
   WS_ERROR_CODES,
   type ChannelPermissions,
-  type ChatPlatformAdapter,
   type FeedbackSubmission,
   type InputEvent,
   type NamedPlayerRef,
-  type PlatformClientAdapter,
   type RenderBlock,
 } from './index';
 
@@ -233,34 +231,6 @@ describe('feedback contracts and WS protocol extensions', () => {
       ticketUrl: 'https://linear.app/foolmoron/issue/ME-999',
       message: 'Ticket created',
     });
-  });
-
-  it('enforces PlatformFeedbackTool on PlatformClientAdapter and ChatPlatformAdapter', async () => {
-    const clientAdapter: PlatformClientAdapter<{ readonly text: string }> = {
-      platform: 'ws',
-      feedback: {
-        collectFeedback: (input) =>
-          Promise.resolve({
-            description: input.text,
-            screenshot: null,
-            version: 'dev',
-            context: { platform: 'ws', timestampMs: 123 },
-          }),
-        submitFeedback: () => Promise.resolve({ accepted: true, message: 'Submitted' }),
-      },
-    };
-    const collected = await clientAdapter.feedback.collectFeedback({ text: 'Issue report' });
-    expect(collected.description).toBe('Issue report');
-    const receipt = await clientAdapter.feedback.submitFeedback(collected);
-    expect(receipt.accepted).toBe(true);
-
-    const chatAdapterShapeCheck: Pick<ChatPlatformAdapter, 'feedback'> = {
-      feedback: {
-        collectFeedback: (submission) => Promise.resolve(submission),
-        submitFeedback: () => Promise.resolve({ accepted: true, message: 'OK' }),
-      },
-    };
-    expect(chatAdapterShapeCheck.feedback).toBeDefined();
   });
 
   it('validates feedback.submit on inputCommandSchema', () => {
